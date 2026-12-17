@@ -7,7 +7,7 @@ sub main()
     card.playlistId = "9"
     if msBadge(card) <> "In Playlist" then stop
     card.status = 5
-    if msBadge(card) <> "Available" then stop
+    if msBadge(card) <> "Plex + Playlist" then stop
     if msRequestLabel(msCard({title: "A", tmdbId: "5", playlistId: "9"}), []) <> "Request" then stop
     if msRequestLabel(msCard({title: "A", tmdbId: "5", ratingKey: "3"}), []) <> "" then stop
     seasons = msSeerrSeasons({mediaInfo: {seasons: [{seasonNumber: 1, status: 5}]}, seasons: [{seasonNumber: 0}, {seasonNumber: 1}, {seasonNumber: 2}]})
@@ -28,6 +28,9 @@ sub main()
 end sub
 
 sub listTests()
+    if msBadge(msCard({title: "A", ratingKey: "1"})) <> "On Plex" then stop
+    if msBadge(msCard({title: "A", status: 4})) <> "Partly on Plex" then stop
+    if msBadge(msCard({title: "A", status: 4, playlistId: "2"})) <> "Plex + Playlist" then stop
     if msCollections(12)[0].id <> "christmas" or msCollections(10)[0].id <> "halloween" then stop
     halloween = msCollection("halloween")
     if not msCollectionMatches(halloween, "The Ghosts of Summer") or msCollectionMatches(halloween, "Ghostbusters Again") then stop

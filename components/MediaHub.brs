@@ -34,6 +34,7 @@ sub onActive()
     m.query = ""
     m.view = "browse"
     m.homeRows = {}
+    m.homeAge = {}
     m.libraries = {}
     m.saved = []
     m.saved.append(msArray(config.saved))
@@ -183,8 +184,10 @@ sub showForYou()
     m.grid.visible = false
     m.rows.visible = true
     drawRows()
-    if m.homeRows[m.kind] = invalid
-        m.status.text = "Loading..."
+    if m.homeRows[m.kind] = invalid then m.status.text = "Loading..."
+    ' Shown from the last answer at once, then asked again so badges stay current.
+    if m.homeRows[m.kind] = invalid or m.homeAge[m.kind] = invalid or m.homeAge[m.kind].totalSeconds() > 60
+        m.homeAge[m.kind] = CreateObject("roTimespan")
         runTask("home", {op: "home", kind: m.kind, saved: m.saved})
     end if
     focusContent()
@@ -486,7 +489,7 @@ sub drawTitleActions()
             end if
         else if card.kind = "series" and result.episodes.count() > 0
             e = result.nextUp
-            actions.push({label: "Play S" + e.season.toStr() + " E" + e.episode.toStr(), id: "next"})
+            actions.push({label: "Play S" + e.season.toStr() + " E" + e.episode.toStr() + " from Plex", id: "next"})
             actions.push({label: "Episodes on Plex", id: "episodes"})
         end if
     end if
