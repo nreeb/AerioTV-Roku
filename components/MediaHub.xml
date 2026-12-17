@@ -9,6 +9,7 @@
     <field id="notice" type="string" alwaysNotify="true" />
     <field id="watchlistRemoved" type="assocarray" alwaysNotify="true" />
   </interface>
+  <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/DispatcharrModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />

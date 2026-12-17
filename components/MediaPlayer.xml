@@ -6,6 +6,7 @@
     <function name="stopMedia" />
     <function name="focusPlayer" />
   </interface>
+  <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
   <script type="text/brightscript" uri="MediaPlayer.brs" />
   <children>

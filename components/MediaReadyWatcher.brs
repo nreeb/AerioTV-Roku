@@ -21,6 +21,7 @@ sub check()
     if not store.notify or not msHasSeerr(store) then return
     if m.task <> invalid and m.task.state = "run" then return
     m.task = CreateObject("roSGNode", "MediaServerTask")
+    tagTaskForCurrentUser(m.task)
     m.task.request = {op: "ready"}
     m.task.observeField("result", "onReady")
     m.task.control = "RUN"

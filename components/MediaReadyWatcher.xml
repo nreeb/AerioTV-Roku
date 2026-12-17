@@ -5,6 +5,7 @@
     <function name="check" />
     <function name="announce" />
   </interface>
+  <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
   <script type="text/brightscript" uri="MediaReadyWatcher.brs" />
