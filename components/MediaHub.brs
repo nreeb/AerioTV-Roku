@@ -77,6 +77,7 @@ sub runTask(slot as string, request as object)
     m.generation++
     request.token = slot + ":" + m.generation.toStr()
     task = CreateObject("roSGNode", "MediaServerTask")
+    tagTaskForCurrentUser(task)
     task.request = request
     task.playlist = playlistSource()
     task.observeField("result", "onTaskResult")
@@ -95,6 +96,7 @@ end sub
 sub nextXtreamIndex()
     if m.indexKinds = invalid or m.indexKinds.count() = 0 then return
     m.indexTask = CreateObject("roSGNode", "MediaServerTask")
+    tagTaskForCurrentUser(m.indexTask)
     m.indexTask.request = {op: "xtreamIndex", kind: m.indexKinds.shift()}
     m.indexTask.playlist = playlistSource()
     m.indexTask.observeField("result", "onXtreamIndex")

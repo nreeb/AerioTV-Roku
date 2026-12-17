@@ -17,6 +17,7 @@ sub openItem()
     stopMedia()
     m.note.text = "Loading..."
     m.task = CreateObject("roSGNode", "MediaServerTask")
+    tagTaskForCurrentUser(m.task)
     m.task.request = {op: "item", ratingKey: m.top.request.ratingKey}
     m.task.observeField("result", "onItem")
     m.task.control = "RUN"
@@ -94,6 +95,7 @@ end sub
 sub report(state as string)
     if not m.playing then return
     m.reporter = CreateObject("roSGNode", "MediaServerTask")
+    tagTaskForCurrentUser(m.reporter)
     m.reporter.request = {op: "timeline", ratingKey: m.source.item.ratingKey, state: state, position: m.lastPosition, duration: m.source.item.duration}
     m.reporter.control = "RUN"
 end sub
