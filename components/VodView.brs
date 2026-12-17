@@ -20,6 +20,7 @@ sub init()
     m.pendingSeriesTarget = invalid
     m.pendingShelfNext = invalid
     m.fromUnifiedSearch = false
+    m.playWhenReady = false
     m.failure = ""
     m.bypassCache = false
     background = uiRect(m.top, 0, 0, 1920, 1080, "0x0A1628FF")
@@ -102,6 +103,7 @@ sub configureVod()
     m.pendingSeriesTarget = invalid
     m.pendingShelfNext = invalid
     m.fromUnifiedSearch = false
+    m.playWhenReady = false
     m.shelf = "catalog"
     if textValue(m.top.config.providerType) = "xtream" then m.shelf = "categories"
     m.failure = ""
@@ -174,6 +176,8 @@ sub openUnifiedSearchResult()
     if selected.kind <> m.kind or (m.kind <> "movie" and m.kind <> "series") then return
     if not CreateObject("roRegex", "^[1-9][0-9]{0,9}$", "").isMatch(textValue(selected.id)) then return
     m.fromUnifiedSearch = true
+    ' "Play from Playlist" on a media page: the title starts once its page is ready.
+    m.playWhenReady = selected.play = true
     m.shelf = "catalog"
     if xtream then m.shelf = "categories"
     m.query = left(textValue(selected.query), 120)
@@ -392,15 +396,15 @@ sub onVodLoaded(event as object)
         if m.pendingSeriesTarget <> invalid and (menu.actions[0] = "play" or menu.actions[0] = "resume")
             verb = "Play"
             if m.pendingSeriesTarget.action = "resume" then verb = "Resume"
-            menu.buttons[0] = verb + " S" + m.detail.season + " E" + m.detail.episode
+            menu.buttons[0] = verb + " S" + m.detail.season + " E" + m.detail.episode + " from Playlist"
         end if
-        if m.pendingShelfNext <> invalid and menu.actions[0] = "play" then menu.buttons[0] = "Play next S" + m.detail.season + " E" + m.detail.episode
+        if m.pendingShelfNext <> invalid and menu.actions[0] = "play" then menu.buttons[0] = "Play next S" + m.detail.season + " E" + m.detail.episode + " from Playlist"
         m.targetDetailKind = ""
         m.pendingSeriesTarget = invalid
         m.pendingShelfNext = invalid
         if m.detail.kind = "series" and textValue(m.top.config.providerType) <> "xtream"
             menu.actions.unshift("seriesTarget")
-            menu.buttons.unshift("Play / resume next episode")
+            menu.buttons.unshift("Play / resume next episode from Playlist")
         end if
         if textValue(m.top.config.providerType) = "xtream"
             directMenu = {actions: [], buttons: []}
@@ -441,6 +445,12 @@ sub onVodLoaded(event as object)
         beginDescription()
         beginTmdb()
         drawVod()
+        if m.playWhenReady = true
+            first = m.detailActions[0]
+            ' A show first looks up its next episode, then comes back here to play it.
+            if first <> "seriesTarget" then m.playWhenReady = false
+            if first = "seriesTarget" or first = "play" or first = "resume" then runDetailAction(first)
+        end if
         return
     end if
     m.items = []
@@ -687,7 +697,10 @@ sub onVodDetailAction(event as object)
     if not isCurrentTaskEvent(event, m.dialog) then return
     choice = event.getData()
     if choice < 0 or choice >= m.detailActions.count() then return
-    action = m.detailActions[choice]
+    runDetailAction(m.detailActions[choice])
+end sub
+
+sub runDetailAction(action as string)
     dismissVodDialog()
     if action = "back"
         if m.fromUnifiedSearch then m.top.exitRequested = true
