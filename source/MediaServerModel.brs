@@ -89,10 +89,14 @@ end function
 ' Request server media status: 2 pending, 3 processing, 4 partly available, 5 available, 6 blocklisted, 7 deleted.
 function msBadge(card as object) as string
     status = msNumber(card.status)
-    if status = 5 then return "Available"
-    if status = 4 then return "Partly Available"
-    if msText(card.playlistId) <> "" then return "In Playlist"
-    if msText(card.ratingKey) <> "" then return "Available"
+    ' Where it can be played from comes first, named the same way everywhere.
+    onPlex = status = 5 or status = 4 or msText(card.ratingKey) <> ""
+    if msText(card.playlistId) <> ""
+        if onPlex then return "Plex + Playlist"
+        return "In Playlist"
+    end if
+    if status = 4 then return "Partly on Plex"
+    if onPlex then return "On Plex"
     if status = 2 then return "Requested"
     if status = 3
         if card.downloading = true then return "Downloading"
@@ -108,7 +112,7 @@ function msBadgeColor(badge as string) as string
     if badge = "Requested" then return "0xFFB020FF"
     if badge = "Downloading" then return "0x8B5CF6FF"
     if badge = "In Playlist" then return "0x0FB5AEFF"
-    if badge = "Available" or badge = "Partly Available" then return "0x22A861FF"
+    if instr(1, badge, "Plex") > 0 then return "0x22A861FF"
     return "0x2A2F3AFF"
 end function
 
@@ -140,7 +144,7 @@ function msStatusLine(card as object) as string
         end if
         return "Requested"
     end if
-    if status = 5 and msText(card.ratingKey) = "" then return "Available. It will show up in Plex soon."
+    if status = 5 and msText(card.ratingKey) = "" then return "On the request server. It will show up in Plex soon."
     return ""
 end function
 

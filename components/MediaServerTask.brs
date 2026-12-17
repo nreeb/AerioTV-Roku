@@ -322,6 +322,7 @@ function opHome(request as object) as object
         addRow(rows, "Upcoming " + label, seerrCards("/discover/" + popular + "/upcoming?page=1", kind))
     end if
     addRow(rows, "New in Your Library", recent)
+    markPlex(rows, plexType)
     markPlaylist(rows)
     if kind = "movie"
         collections = []
@@ -333,6 +334,37 @@ function opHome(request as object) as object
     return {ok: true, rows: rows, message: arrived}
 end function
 
+' The request server can lag behind Plex, so its titles are checked against the library itself.
+sub markPlex(rows as object, plexType as string)
+    if not msHasPlex(m.store) then return
+    number = "1"
+    if plexType = "show" then number = "2"
+    library = []
+    for each section in msPlexSections(plexGet("/library/sections"))
+        if section.kind = plexType then library.append(msPlexItems(plexGet("/library/sections/" + section.id + "/all?type=" + number + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=5000", 30000)))
+    end for
+    byId = {}
+    byName = {}
+    for each item in library
+        if item.tmdbId <> "" then byId[item.tmdbId] = item.ratingKey
+        byName[msCleanTitle(item.title) + "|" + item.year.toStr()] = item.ratingKey
+    end for
+    for each row in rows
+        for each card in row.cards
+            if card.ratingKey = ""
+                key = invalid
+                if card.tmdbId <> "" then key = byId[card.tmdbId]
+                if key = invalid and card.year > 0 then key = byName[msCleanTitle(card.title) + "|" + card.year.toStr()]
+                if key <> invalid
+                    card.ratingKey = key
+                    card.badge = msBadge(card)
+                end if
+            end if
+        end for
+    end for
+    publishRows(rows)
+end sub
+
 ' The playlist only answers one search at a time, so badges are added after the rows show.
 sub markPlaylist(rows as object)
     source = m.top.playlist
@@ -342,8 +374,8 @@ sub markPlaylist(rows as object)
     for each row in rows
         changed = false
         for each card in row.cards
-            if m.top.cancelRequested or count >= 80 then return
-            if card.playlistId = "" and card.status <> 5 and card.status <> 4
+            if m.top.cancelRequested or count >= 120 then return
+            if card.playlistId = ""
                 if checked[card.key] = invalid
                     hit = playlistMatch(card)
                     checked[card.key] = ""
