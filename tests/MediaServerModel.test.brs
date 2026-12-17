@@ -2,6 +2,10 @@ sub main()
     if msCleanTitle("EN - The Thing (1982) [4K]") <> "thething" then stop
     if not msSameTitle({tmdbId: "", title: "Up", year: 2009}, {tmdbId: "1", title: "UP (2009)", year: 2009}) then stop
     if msSameTitle({tmdbId: "", title: "The Thing", year: 1982}, {tmdbId: "", title: "The Thing", year: 2011}) then stop
+    two = [{title: "Dune", year: 2021, tmdbId: ""}, {title: "Dune", year: 2021, tmdbId: "11"}]
+    if msMatch(two, {title: "Dune", year: 2021, tmdbId: "10"}) <> invalid then stop
+    if msMatch([two[0]], {title: "Dune", year: 2021, tmdbId: "10"}) = invalid then stop
+    if msMatch([two[0]], {title: "Dune", year: 0, tmdbId: "10"}) <> invalid then stop
     card = msCard({title: "A", tmdbId: "5"})
     if msBadge(card) <> "Request" then stop
     card.playlistId = "9"

@@ -347,14 +347,22 @@ sub markPlex(rows as object, plexType as string)
     byName = {}
     for each item in library
         if item.tmdbId <> "" then byId[item.tmdbId] = item.ratingKey
-        byName[msCleanTitle(item.title) + "|" + item.year.toStr()] = item.ratingKey
+        name = msCleanTitle(item.title) + "|" + item.year.toStr()
+        if byName[name] = invalid then byName[name] = []
+        byName[name].push(item)
     end for
     for each row in rows
         for each card in row.cards
             if card.ratingKey = ""
                 key = invalid
                 if card.tmdbId <> "" then key = byId[card.tmdbId]
-                if key = invalid and card.year > 0 then key = byName[msCleanTitle(card.title) + "|" + card.year.toStr()]
+                if key = invalid and card.year > 0
+                    named = byName[msCleanTitle(card.title) + "|" + card.year.toStr()]
+                    if named <> invalid
+                        hit = msMatch(named, card)
+                        if hit <> invalid then key = hit.ratingKey
+                    end if
+                end if
                 if key <> invalid
                     card.ratingKey = key
                     card.badge = msBadge(card)

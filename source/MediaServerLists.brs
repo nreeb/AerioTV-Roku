@@ -160,7 +160,11 @@ function msMergeStep(merge as object, all as object, limit = 60 as integer) as i
         if card.tmdbId <> "" then keys.unshift("t:" + card.kind + card.tmdbId)
         at = invalid
         for each key in keys
-            if at = invalid then at = merge.seen[key]
+            if at = invalid
+                at = merge.seen[key]
+                ' The same name under another id is another film.
+                if at <> invalid and card.tmdbId <> "" and all[at].tmdbId <> "" and all[at].tmdbId <> card.tmdbId then at = invalid
+            end if
         end for
         if at <> invalid
             hit = all[at]

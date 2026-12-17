@@ -33,5 +33,6 @@
     </Group>
     <MediaPlayer id="player" visible="false" />
     <Timer id="pinClock" duration="3" repeat="true" />
+    <Timer id="newsClock" duration="60" repeat="true" />
   </children>
 </component>
