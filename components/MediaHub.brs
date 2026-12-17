@@ -15,6 +15,8 @@ sub init()
     m.actions.observeField("itemSelected", "onAction")
     m.player.observeField("closed", "onPlayerClosed")
     m.pinClock.observeField("fire", "onPinTick")
+    m.newsClock = m.top.findNode("newsClock")
+    m.newsClock.observeField("fire", "onNewsTick")
     m.tasks = {}
     m.generation = 0
 end sub
@@ -24,6 +26,7 @@ sub onActive()
     if not m.top.active
         cancelTasks()
         m.pinClock.control = "stop"
+        m.newsClock.control = "stop"
         m.player.callFunc("stopMedia")
         return
     end if
@@ -36,6 +39,9 @@ sub onActive()
     m.homeRows = {}
     m.homeAge = {}
     m.libraries = {}
+    m.shelfAge = {}
+    m.quietHome = false
+    m.newsClock.control = "start"
     m.saved = []
     m.saved.append(msArray(config.saved))
     startXtreamIndex()
@@ -122,7 +128,7 @@ end function
 
 sub onTaskPartial(event as object)
     data = event.getData()
-    if slotFor(data.token) <> "home" then return
+    if slotFor(data.token) <> "home" or m.quietHome then return
     m.homeRows[m.kind] = data.rows
     if m.sub = "foryou" then drawRows()
 end sub
@@ -187,10 +193,22 @@ sub showForYou()
     if m.homeRows[m.kind] = invalid then m.status.text = "Loading..."
     ' Shown from the last answer at once, then asked again so badges stay current.
     if m.homeRows[m.kind] = invalid or m.homeAge[m.kind] = invalid or m.homeAge[m.kind].totalSeconds() > 60
-        m.homeAge[m.kind] = CreateObject("roTimespan")
-        runTask("home", {op: "home", kind: m.kind, saved: m.saved})
+        askForHome()
     end if
     focusContent()
+end sub
+
+' With rows already up, the answer replaces them whole rather than filling in piece by piece.
+sub askForHome()
+    m.homeAge[m.kind] = CreateObject("roTimespan")
+    m.quietHome = m.homeRows[m.kind] <> invalid
+    runTask("home", {op: "home", kind: m.kind, saved: m.saved})
+end sub
+
+' What is on screen is asked for again each minute, so new titles get marked.
+sub onNewsTick()
+    if m.view <> "browse" or m.sub <> "foryou" or m.player.visible or not msConfigured() then return
+    askForHome()
 end sub
 
 function cardNode(parent as object, card as object) as object
@@ -248,11 +266,13 @@ sub showLibrary()
         m.status.text = "Searching..."
         m.grid.content = CreateObject("roSGNode", "ContentNode")
         runTask("list", {op: "search", kind: m.kind, query: m.query})
-    else if m.libraries[m.kind] <> invalid
+    else if m.libraries[m.kind] <> invalid and m.shelfAge[m.kind] <> invalid and m.shelfAge[m.kind].totalSeconds() <= 60
         drawGrid(m.libraries[m.kind].all)
     else
         m.status.text = "Loading..."
         m.grid.content = CreateObject("roSGNode", "ContentNode")
+        m.libraries.delete(m.kind)
+        m.shelfAge[m.kind] = CreateObject("roTimespan")
         runTask("list", {op: "library", kind: m.kind})
     end if
     focusContent()

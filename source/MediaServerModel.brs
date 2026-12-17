@@ -51,23 +51,32 @@ function msSameTitle(left as object, right as object) as boolean
         return msText(left.tmdbId) = msText(right.tmdbId)
     end if
     if msCleanTitle(msText(left.title)) <> msCleanTitle(msText(right.title)) then return false
-    a = msNumber(left.year)
-    b = msNumber(right.year)
-    return a = 0 or b = 0 or a = b
+    return msNumber(left.year) = msNumber(right.year)
 end function
 
 function msMatch(items as object, wanted as object) as dynamic
     for each item in items
         if msText(item.tmdbId) <> "" and msText(item.tmdbId) = msText(wanted.tmdbId) then return item
     end for
+    ' Then name and year, unless the ids show the name covers more than one film.
+    year = msNumber(wanted.year)
+    if year = 0 then return invalid
+    name = msCleanTitle(msText(wanted.title))
+    mine = msText(wanted.tmdbId)
+    first = invalid
+    seen = ""
     for each item in items
-        if msCleanTitle(msText(item.title)) = msCleanTitle(msText(wanted.title))
-            a = msNumber(item.year)
-            b = msNumber(wanted.year)
-            if a = 0 or b = 0 or a = b then return item
+        if msCleanTitle(msText(item.title)) = name and msNumber(item.year) = year
+            id = msText(item.tmdbId)
+            if id <> ""
+                if mine <> "" and id <> mine then return invalid
+                if seen <> "" and id <> seen then return invalid
+                seen = id
+            end if
+            if first = invalid then first = item
         end if
     end for
-    return invalid
+    return first
 end function
 
 ' One title, whichever server it came from.
