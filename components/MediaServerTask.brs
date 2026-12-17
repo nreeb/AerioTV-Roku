@@ -1,0 +1,716 @@
+' All media server and request server traffic. One task per request.
+' request = {op, ...}; playlist = {baseUrl, apiKey} for Dispatcharr matches, or empty.
+
+sub init()
+    m.top.functionName = "runMediaRequest"
+end sub
+
+sub runMediaRequest()
+    request = m.top.request
+    m.store = msStoreRead()
+    if m.store.clientId = "" then m.store = msStoreWrite({clientId: CreateObject("roDeviceInfo").getRandomUUID()})
+    op = request.op
+    result = {ok: false, op: op}
+    if op = "pinCreate" then result = opPinCreate()
+    if op = "pinCheck" then result = opPinCheck(request)
+    if op = "plexServers" then result = opPlexServers()
+    if op = "seerrSignIn" then result = opSeerrSignIn(request)
+    if op = "home" then result = opHome(request)
+    if op = "library" then result = opLibrary(request)
+    if op = "collection" then result = opCollection(request)
+    if op = "ready" then result = opReady()
+    if op = "xtreamIndex" then result = opXtreamIndex(request)
+    if op = "search" then result = opSearch(request)
+    if op = "brand" then result = opBrand(request)
+    if op = "title" then result = opTitle(request)
+    if op = "request" then result = opRequestTitle(request)
+    if op = "item" then result = opItem(request)
+    if op = "timeline" then result = opTimeline(request)
+    result.op = op
+    if request.token <> invalid then result.token = request.token
+    if not m.top.cancelRequested then m.top.result = result
+end sub
+
+' ---- HTTP ----
+
+function msHttp(method as string, url as string, headers as object, body = "" as string, timeoutMs = 12000 as integer) as object
+    failed = {status: 0, data: invalid, headers: [], body: ""}
+    if m.top.cancelRequested then return failed
+    port = CreateObject("roMessagePort")
+    transfer = CreateObject("roUrlTransfer")
+    transfer.setMessagePort(port)
+    transfer.setUrl(url)
+    if lcase(left(url, 8)) = "https://"
+        transfer.setCertificatesFile("common:/certs/ca-bundle.crt")
+        transfer.initClientCertificates()
+    end if
+    transfer.setHeaders(headers)
+    transfer.retainBodyOnError(true)
+    transfer.enableEncodings(true)
+    started = false
+    if method = "POST"
+        transfer.setRequest("POST")
+        started = transfer.asyncPostFromString(body)
+    else
+        started = transfer.asyncGetToString()
+    end if
+    if not started then return failed
+    clock = CreateObject("roTimespan")
+    clock.mark()
+    while clock.totalMilliseconds() < timeoutMs and not m.top.cancelRequested
+        event = wait(200, port)
+        if type(event) = "roUrlEvent" and event.getInt() = 1
+            text = event.getString()
+            data = invalid
+            first = left(text.trim(), 1)
+            if first = "{" or first = "[" then data = ParseJson(text)
+            return {status: event.getResponseCode(), data: data, headers: event.getResponseHeadersArray(), body: text}
+        end if
+    end while
+    transfer.asyncCancel()
+    return failed
+end function
+
+function plexHeaders(token as string) as object
+    headers = {"Accept": "application/json", "X-Plex-Client-Identifier": m.store.clientId, "X-Plex-Product": "AerioTV", "X-Plex-Platform": "Roku"}
+    if token <> "" then headers["X-Plex-Token"] = token
+    return headers
+end function
+
+function plexGet(path as string, timeoutMs = 12000 as integer) as dynamic
+    if not msHasPlex(m.store) then return invalid
+    response = msHttp("GET", m.store.serverUri + path, plexHeaders(m.store.serverToken), "", timeoutMs)
+    if response.status < 200 or response.status > 299 then return invalid
+    return response.data
+end function
+
+function serverRef() as object
+    return {uri: m.store.serverUri, token: m.store.serverToken}
+end function
+
+function plexCards(path as string) as object
+    out = []
+    seen = {}
+    for each item in msPlexItems(plexGet(path))
+        card = msPlexCard(item, serverRef())
+        if seen[card.key] = invalid
+            seen[card.key] = true
+            card.badge = msBadge(card)
+            out.push(card)
+        end if
+    end for
+    return out
+end function
+
+function seerr(method as string, path as string, body = "" as string) as object
+    if not msHasSeerr(m.store) then return {status: 0, data: invalid, headers: [], body: ""}
+    headers = {"Accept": "application/json", "Cookie": m.store.seerrCookie}
+    if body <> "" then headers["Content-Type"] = "application/json"
+    response = msHttp(method, m.store.seerrUrl + "/api/v1" + path, headers, body, 15000)
+    ' An expired session signs in again with the same Plex account, once.
+    if response.status = 401 and m.signedInAgain <> true and m.store.plexToken <> ""
+        m.signedInAgain = true
+        if opSeerrSignIn({address: m.store.seerrUrl}).ok
+            headers["Cookie"] = m.store.seerrCookie
+            response = msHttp(method, m.store.seerrUrl + "/api/v1" + path, headers, body, 15000)
+        end if
+    end if
+    return response
+end function
+
+function seerrCards(path as string, kind as string) as object
+    response = seerr("GET", path)
+    if response.status < 200 or response.status > 299 then return []
+    return msSeerrPage(response.data, kind)
+end function
+
+' ---- Playlist (Dispatcharr) ----
+
+function playlistCards(kind as string, query as string) as object
+    source = m.top.playlist
+    if source = invalid or msText(source.baseUrl) = "" or query = "" then return []
+    if source.xtream = true then return xtreamIndexSearch(kind, query)
+    m.base = normalizeBaseUrl(source.baseUrl)
+    m.key = source.apiKey
+    m.clock = CreateObject("roTimespan")
+    m.clock.mark()
+    m.deadlineMs = 20000
+    m.timeout = 5000
+    m.maxResponseBytes = 1048576
+    return dispatcharrCards(kind, "page_size=20&page=1&search=" + msEncode(left(query, 120)))
+end function
+
+function dispatcharrCards(kind as string, parameters as string) as object
+    path = "movies"
+    if kind = "series" then path = "series"
+    data = requestJson(m.base + "/api/vod/" + path + "/?" + parameters)
+    if type(data) <> "roAssociativeArray" then return []
+    m.more = msText(data.next) <> ""
+    out = []
+    for each raw in msArray(data.results)
+        tmdbId = msText(raw.tmdb_id)
+        if tmdbId.toInt() <= 0 then tmdbId = ""
+        name = msText(raw.name)
+        if msText(raw.id) <> "" and name <> ""
+            card = msCard({kind: kind, title: name, year: msNumber(raw.year), tmdbId: tmdbId, playlistId: msText(raw.id), overview: msText(raw.description), key: "playlist:" + msText(raw.id)})
+            logo = msMap(raw.logo)
+            if msText(logo.id) <> "" then card.poster = m.base + "/api/vod/vodlogos/" + msText(logo.id) + "/cache/"
+            card.badge = "In Playlist"
+            out.push(card)
+        end if
+    end for
+    return out
+end function
+
+function playlistMatch(card as object) as dynamic
+    name = card.title
+    name = CreateObject("roRegex", "\s*\([0-9]{4}\)\s*$", "").replace(name, "")
+    return msMatch(playlistCards(card.kind, name), card)
+end function
+
+' ---- Sign-in ----
+
+function opPinCreate() as object
+    response = msHttp("POST", "https://plex.tv/api/v2/pins", plexHeaders(""))
+    pin = msPlexPin(response.data)
+    if pin = invalid then return {ok: false, message: "Plex could not be reached."}
+    return {ok: true, pin: pin}
+end function
+
+function opPinCheck(request as object) as object
+    headers = plexHeaders("")
+    headers["code"] = request.pin.code
+    response = msHttp("GET", "https://plex.tv/api/v2/pins/" + request.pin.id, headers)
+    token = msText(msMap(response.data).authToken)
+    if token = "" then return {ok: false, message: ""}
+    user = msHttp("GET", "https://plex.tv/api/v2/user", plexHeaders(token))
+    name = msText(msMap(user.data).username)
+    m.store = msStoreWrite({plexToken: token, plexUser: name})
+    return {ok: true, user: name}
+end function
+
+' Saves the first server that answers, preferring one the account owns. A named one wins.
+function opPlexServers() as object
+    response = msHttp("GET", "https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", plexHeaders(m.store.plexToken))
+    if response.status < 200 or response.status > 299 then return {ok: false, message: "Plex could not be reached."}
+    servers = msPlexServers(response.data)
+    ordered = []
+    for each server in servers
+        if server.owned then ordered.push(server)
+    end for
+    for each server in servers
+        if not server.owned then ordered.push(server)
+    end for
+    for each server in ordered
+        for each connection in server.connections
+            probe = msHttp("GET", connection.uri + "/", plexHeaders(server.token), "", 4000)
+            if probe.status >= 200 and probe.status <= 299
+                m.store = msStoreWrite({serverId: server.id, serverName: server.name, serverUri: connection.uri, serverToken: server.token})
+                return {ok: true, name: server.name}
+            end if
+        end for
+    end for
+    return {ok: false, message: "No Plex server answered."}
+end function
+
+function opSeerrSignIn(request as object) as object
+    address = msSeerrAddress(request.address)
+    if address = "" then return {ok: false, message: "That server address is not valid."}
+    if m.store.plexToken = "" then return {ok: false, message: "Sign In to Plex first."}
+    body = "{" + chr(34) + "authToken" + chr(34) + ":" + FormatJson(m.store.plexToken) + "}"
+    response = msHttp("POST", address + "/api/v1/auth/plex", {"Accept": "application/json", "Content-Type": "application/json"}, body, 15000)
+    cookie = msSessionCookie(response.headers)
+    if response.status >= 200 and response.status <= 299 and cookie <> ""
+        m.store = msStoreWrite({seerrUrl: address, seerrCookie: cookie})
+        return {ok: true}
+    end if
+    if response.status = 0 then return {ok: false, message: "The server cannot be reached right now."}
+    return {ok: false, message: "The server did not accept this Plex account."}
+end function
+
+' ---- For You ----
+
+sub publishRows(rows as object)
+    if not m.top.cancelRequested then m.top.partial = {rows: rows, token: m.top.request.token}
+end sub
+
+sub addRow(rows as object, title as string, cards as object)
+    if cards.count() = 0 then return
+    rows.push({title: title, cards: cards})
+    publishRows(rows)
+end sub
+
+function opHome(request as object) as object
+    kind = request.kind
+    rows = []
+    plexType = "movie"
+    if kind = "series" then plexType = "show"
+    sections = msPlexSections(plexGet("/library/sections"))
+    onDeck = []
+    for each card in plexCards("/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=40&includeGuids=1")
+        if card.kind = kind then onDeck.push(card)
+    end for
+    arrived = opReady().message
+    ready = []
+    for each entry in msArray(msMap(m.store.board).ready)
+        if entry.kind = kind then ready.push(storedCard(entry))
+    end for
+    addRow(rows, "Ready to Watch", ready)
+    addRow(rows, "Continue Watching", onDeck)
+    addRow(rows, "Watchlist", watchlistRow(request))
+    recent = []
+    for each section in sections
+        if section.kind = plexType then recent.append(plexCards("/library/sections/" + section.id + "/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30&includeGuids=1"))
+    end for
+    if msHasSeerr(m.store)
+        mine = []
+        me = seerr("GET", "/auth/me")
+        id = msText(msMap(me.data).id)
+        if id <> ""
+            response = seerr("GET", "/request?take=20&sort=added&requestedBy=" + id)
+            for each entry in msArray(msMap(response.data).results)
+                media = msMap(entry.media)
+                wanted = "movie"
+                if msText(entry.type) = "tv" then wanted = "series"
+                if wanted = kind and msText(media.tmdbId) <> ""
+                    path = "/movie/"
+                    forced = "movie"
+                    if wanted = "series"
+                        path = "/tv/"
+                        forced = "tv"
+                    end if
+                    detail = seerr("GET", path + msText(media.tmdbId))
+                    card = msSeerrCard(detail.data, forced)
+                    if card <> invalid then mine.push(card)
+                end if
+                if mine.count() >= 10 then exit for
+            end for
+        end if
+        addRow(rows, "My Requests", mine)
+        label = "Movies"
+        popular = "movies"
+        if kind = "series"
+            label = "TV Shows"
+            popular = "tv"
+        end if
+        ' Recommended from what was last watched.
+        suggestions = []
+        seen = {}
+        seeds = 0
+        for each card in onDeck
+            seed = card.tmdbId
+            if seed = ""
+                found = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "?includeGuids=1"))
+                if found.count() > 0 then seed = found[0].tmdbId
+            end if
+            if seed <> ""
+                path = "/movie/"
+                if kind = "series" then path = "/tv/"
+                for each suggestion in seerrCards(path + seed + "/recommendations", kind)
+                    if seen[suggestion.key] = invalid and suggestions.count() < 30
+                        seen[suggestion.key] = true
+                        suggestions.push(suggestion)
+                    end if
+                end for
+                seeds++
+            end if
+            if seeds >= 3 then exit for
+        end for
+        addRow(rows, "Recommended for You", suggestions)
+        addRow(rows, "Trending " + label, seerrCards("/discover/trending?page=1", kind))
+        addRow(rows, "Popular " + label, seerrCards("/discover/" + popular + "?page=1", kind))
+        addRow(rows, "Upcoming " + label, seerrCards("/discover/" + popular + "/upcoming?page=1", kind))
+    end if
+    addRow(rows, "New in Your Library", recent)
+    markPlaylist(rows)
+    if kind = "movie"
+        collections = []
+        for each collection in msCollections(CreateObject("roDateTime").getMonth())
+            collections.push(msCard({kind: "collection", title: collection.label, key: "collection:" + collection.id, ratingKey: collection.id}))
+        end for
+        addRow(rows, "Collections", collections)
+    end if
+    return {ok: true, rows: rows, message: arrived}
+end function
+
+' The playlist only answers one search at a time, so badges are added after the rows show.
+sub markPlaylist(rows as object)
+    source = m.top.playlist
+    if source = invalid or msText(source.baseUrl) = "" then return
+    checked = {}
+    count = 0
+    for each row in rows
+        changed = false
+        for each card in row.cards
+            if m.top.cancelRequested or count >= 80 then return
+            if card.playlistId = "" and card.status <> 5 and card.status <> 4
+                if checked[card.key] = invalid
+                    hit = playlistMatch(card)
+                    checked[card.key] = ""
+                    if hit <> invalid then checked[card.key] = hit.playlistId
+                    count++
+                end if
+                if checked[card.key] <> ""
+                    card.playlistId = checked[card.key]
+                    card.badge = msBadge(card)
+                    changed = true
+                end if
+            end if
+        end for
+        if changed then publishRows(rows)
+    end for
+end sub
+
+' ---- Search and Library ----
+
+' Fetches the next batch of each source that has run dry. The screen merges them.
+function opLibrary(request as object) as object
+    plexType = "movie"
+    number = "1"
+    if request.kind = "series"
+        plexType = "show"
+        number = "2"
+    end if
+    sources = request.sources
+    if sources = invalid
+        sources = []
+        for each section in msPlexSections(plexGet("/library/sections"))
+            if section.kind = plexType then sources.push({id: section.id, offset: 0, page: 1, done: false, buffer: []})
+        end for
+        playlist = m.top.playlist
+        if playlist <> invalid and msText(playlist.baseUrl) <> "" then sources.push({id: "playlist", offset: 0, page: 1, done: false, buffer: []})
+    end if
+    for each source in sources
+        if not source.done and source.buffer.count() = 0
+            if source.id = "playlist"
+                playlistBatch(request.kind, source)
+            else
+                batch = plexCards("/library/sections/" + source.id + "/all?type=" + number + "&sort=title&includeGuids=1&X-Plex-Container-Start=" + source.offset.toStr() + "&X-Plex-Container-Size=60")
+                source.buffer = batch
+                source.offset += 60
+                source.done = batch.count() = 0
+            end if
+        end if
+    end for
+    return {ok: true, sources: sources}
+end function
+
+sub playlistBatch(kind as string, source as object)
+    if m.top.playlist.xtream = true
+        batch = xtreamIndexPage(kind, source.offset, 60)
+        source.offset += 60
+        source.done = batch.count() < 60
+    else
+        m.base = normalizeBaseUrl(m.top.playlist.baseUrl)
+        m.key = m.top.playlist.apiKey
+        m.clock = CreateObject("roTimespan")
+        m.clock.mark()
+        m.deadlineMs = 20000
+        m.timeout = 10000
+        m.maxResponseBytes = 4194304
+        m.more = false
+        batch = dispatcharrCards(kind, "page_size=60&ordering=name&page=" + source.page.toStr())
+        source.page++
+        source.done = not m.more
+    end if
+    source.buffer = batch
+    if batch.count() = 0 then source.done = true
+end sub
+
+' ---- Holiday collections ----
+
+' The library's matches, the playlist's, then tagged titles that can be requested.
+function opCollection(request as object) as object
+    collection = msCollection(request.id)
+    if collection = invalid then return {ok: false, cards: []}
+    mine = []
+    for each section in msPlexSections(plexGet("/library/sections"))
+        if section.kind = "movie"
+            for each word in collection.search
+                for each card in plexCards("/library/sections/" + section.id + "/all?type=1&title=" + msEncode(word) + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=40")
+                    if msCollectionMatches(collection, card.title) then mine.push(card)
+                end for
+            end for
+        end if
+    end for
+    playlist = []
+    for each word in collection.search
+        for each card in playlistCards("movie", word)
+            if msCollectionMatches(collection, card.title) then playlist.push(card)
+        end for
+    end for
+    others = []
+    if msHasSeerr(m.store)
+        for each word in collection.keywords
+            response = seerr("GET", "/search/keyword?query=" + msEncode(word))
+            for each entry in msArray(msMap(response.data).results)
+                if lcase(msText(entry.name)) = word
+                    others.append(seerrCards("/discover/movies?page=1&keywords=" + msText(entry.id), "movie"))
+                    exit for
+                end if
+            end for
+        end for
+    end if
+    cards = mergeCards([mine, playlist, others])
+    ' A tagged title may be on the playlist under a name with none of the words.
+    count = 0
+    for each card in cards
+        if m.top.cancelRequested or count >= 40 then exit for
+        if card.playlistId = "" and card.ratingKey = "" and card.status <> 5
+            hit = playlistMatch(card)
+            count++
+            if hit <> invalid
+                card.playlistId = hit.playlistId
+                card.badge = msBadge(card)
+            end if
+        end if
+    end for
+    return {ok: true, cards: cards}
+end function
+
+' ---- Watchlist and ready notices ----
+
+function storedCard(entry as object) as object
+    values = {}
+    values.append(entry)
+    values.delete("key")
+    values.delete("readyAt")
+    card = msCard(values)
+    card.badge = msBadge(card)
+    return card
+end function
+
+' This Roku's watchlist, then the playlist's own To Watch titles.
+function watchlistRow(request as object) as object
+    cards = []
+    for each entry in m.store.watchlist
+        if entry.kind = request.kind then cards.push(storedCard(entry))
+    end for
+    for each saved in msArray(request.saved)
+        if saved.kind = request.kind and cards.count() < 30
+            card = msCard({kind: saved.kind, title: saved.title, playlistId: saved.id, badge: "In Playlist"})
+            if msWatchIndex(cards, card) < 0
+                hit = playlistMatch(card)
+                if hit <> invalid
+                    card.poster = hit.poster
+                    card.tmdbId = hit.tmdbId
+                    card.year = hit.year
+                end if
+                cards.push(card)
+            end if
+        end if
+    end for
+    return cards
+end function
+
+' Compares my requests with what was waiting last time.
+function opReady() as object
+    none = {ok: true, message: ""}
+    if not msHasSeerr(m.store) then return none
+    me = seerr("GET", "/auth/me")
+    id = msText(msMap(me.data).id)
+    if id = "" then return none
+    response = seerr("GET", "/request?take=40&sort=modified&requestedBy=" + id)
+    if response.status <> 200 then return none
+    known = msKeySet(msMap(m.store.board).waiting)
+    requests = []
+    for each entry in msArray(msMap(response.data).results)
+        media = msMap(entry.media)
+        kind = "movie"
+        forced = "movie"
+        if msText(entry.type) = "tv"
+            kind = "series"
+            forced = "tv"
+        end if
+        tmdbId = msText(media.tmdbId)
+        status = msNumber(entry.status)
+        if tmdbId <> ""
+            key = kind + ":" + tmdbId
+            state = "waiting"
+            if status = 3 or status = 4
+                state = "closed"
+            else if (msNumber(media.status) = 5 or status = 5) and msText(media.ratingKey) <> ""
+                state = "ready"
+            end if
+            card = invalid
+            if state = "ready" and known.doesExist(key)
+                detail = seerr("GET", "/" + forced + "/" + tmdbId)
+                card = msSeerrCard(detail.data, forced)
+                if card = invalid then state = "waiting"
+            end if
+            if card = invalid then card = msCard({kind: kind, tmdbId: tmdbId, title: ""})
+            requests.push({key: key, card: card, state: state})
+        end if
+    end for
+    update = msReadyUpdate(m.store.board, requests, CreateObject("roDateTime").asSeconds())
+    m.store = msStoreWrite({board: update.board})
+    return {ok: true, message: msReadyMessage(update.newly)}
+end function
+
+' One list: the media server's, then the playlist's, then what can be requested.
+function mergeCards(groups as object) as object
+    out = []
+    for each group in groups
+        for each card in group
+            hit = invalid
+            for each existing in out
+                if existing.kind = card.kind and msSameTitle(existing, card)
+                    hit = existing
+                    exit for
+                end if
+            end for
+            if hit = invalid
+                out.push(card)
+            else
+                for each name in ["playlistId", "ratingKey", "tmdbId", "poster", "overview"]
+                    if msText(hit[name]) = "" then hit[name] = card[name]
+                end for
+                if hit.status = 0 then hit.status = card.status
+                hit.badge = msBadge(hit)
+            end if
+        end for
+    end for
+    return out
+end function
+
+function opSearch(request as object) as object
+    kind = request.kind
+    query = request.query
+    mine = []
+    number = "1"
+    plexType = "movie"
+    if kind = "series"
+        plexType = "show"
+        number = "2"
+    end if
+    for each section in msPlexSections(plexGet("/library/sections"))
+        if section.kind = plexType then mine.append(plexCards("/library/sections/" + section.id + "/all?type=" + number + "&title=" + msEncode(query) + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=40"))
+    end for
+    playlist = playlistCards(kind, query)
+    others = []
+    if msHasSeerr(m.store) then others = seerrCards("/search?query=" + msEncode(query) + "&page=1", kind)
+    return {ok: true, cards: mergeCards([mine, playlist, others])}
+end function
+
+function opBrand(request as object) as object
+    path = "/discover/movies/studio/"
+    if request.kind = "series" then path = "/discover/tv/network/"
+    cards = seerrCards(path + request.id.toStr() + "?page=1", request.kind)
+    return {ok: true, cards: cards}
+end function
+
+' ---- One title ----
+
+function opTitle(request as object) as object
+    card = request.card
+    seasons = []
+    episodes = []
+    detail = invalid
+    mediaType = "movie"
+    if card.kind = "series" then mediaType = "tv"
+    ' A media server title may arrive without its TMDB id.
+    if card.ratingKey <> "" and card.tmdbId = ""
+        found = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "?includeGuids=1"))
+        if found.count() > 0
+            card.tmdbId = found[0].tmdbId
+            if card.overview = "" then card.overview = found[0].overview
+        end if
+    end if
+    if msHasSeerr(m.store)
+        if card.tmdbId = ""
+            clean = msCleanTitle(card.title)
+            for each candidate in seerrCards("/search?query=" + msEncode(card.title) + "&page=1", card.kind)
+                if msCleanTitle(candidate.title) = clean and (card.year = 0 or candidate.year = card.year)
+                    card.tmdbId = candidate.tmdbId
+                    exit for
+                end if
+            end for
+        end if
+        if card.tmdbId <> ""
+            response = seerr("GET", "/" + mediaType + "/" + card.tmdbId)
+            detail = msSeerrCard(response.data, mediaType)
+            if detail <> invalid
+                card.status = detail.status
+                card.downloading = detail.downloading
+                card.percent = detail.percent
+                if card.overview = "" then card.overview = detail.overview
+                if card.year = 0 then card.year = detail.year
+                if card.poster = "" then card.poster = detail.poster
+                if card.ratingKey = "" then card.ratingKey = detail.ratingKey
+                if card.kind = "series" then seasons = msSeerrSeasons(response.data)
+            end if
+        end if
+    end if
+    if card.ratingKey = "" and msHasPlex(m.store)
+        plexType = "movie"
+        number = "1"
+        if card.kind = "series"
+            plexType = "show"
+            number = "2"
+        end if
+        for each section in msPlexSections(plexGet("/library/sections"))
+            if section.kind = plexType
+                items = msPlexItems(plexGet("/library/sections/" + section.id + "/all?type=" + number + "&title=" + msEncode(card.title) + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=20"))
+                hit = msMatch(items, card)
+                if hit <> invalid
+                    card.ratingKey = hit.ratingKey
+                    exit for
+                end if
+            end if
+        end for
+    end if
+    movie = invalid
+    nextUp = invalid
+    if card.ratingKey <> "" and msHasPlex(m.store)
+        if card.kind = "series"
+            episodes = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "/allLeaves"))
+            nextUp = msNextEpisode(episodes)
+        else
+            found = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "?includeGuids=1"))
+            if found.count() > 0 then movie = found[0] else card.ratingKey = ""
+        end if
+    end if
+    if card.playlistId = ""
+        hit = playlistMatch(card)
+        if hit <> invalid then card.playlistId = hit.playlistId
+    end if
+    card.badge = msBadge(card)
+    return {ok: true, card: card, seasons: seasons, episodes: episodes, nextUp: nextUp, movie: movie}
+end function
+
+function opRequestTitle(request as object) as object
+    q = chr(34)
+    mediaType = "movie"
+    if request.kind = "series" then mediaType = "tv"
+    body = "{" + q + "mediaType" + q + ":" + q + mediaType + q + "," + q + "mediaId" + q + ":" + msNumber(request.tmdbId).toStr()
+    if request.kind = "series"
+        numbers = []
+        for each number in request.seasons
+            numbers.push(number.toStr())
+        end for
+        body += "," + q + "seasons" + q + ":[" + numbers.join(",") + "]"
+    end if
+    body += "}"
+    response = seerr("POST", "/request", body)
+    message = "The request could not be sent. Try again."
+    if response.status = 200 or response.status = 201 then message = "Request sent."
+    if response.status = 202 or response.status = 409 then message = "This has already been requested."
+    if response.status = 401 or response.status = 403 then message = "This account is not allowed to make that request."
+    return {ok: response.status = 200 or response.status = 201, message: message}
+end function
+
+' ---- Playback ----
+
+' The file to play, with its intro marker.
+function opItem(request as object) as object
+    found = msPlexItems(plexGet("/library/metadata/" + request.ratingKey + "?includeMarkers=1"))
+    if found.count() = 0 then return {ok: false, message: "Plex would not play this title. Check that this account can watch it on this server."}
+    return {ok: true, item: found[0], uri: m.store.serverUri, serverToken: m.store.serverToken, clientId: m.store.clientId}
+end function
+
+function opTimeline(request as object) as object
+    key = msEncode(request.ratingKey)
+    path = "/:/timeline?ratingKey=" + key + "&key=" + msEncode("/library/metadata/" + request.ratingKey) + "&identifier=com.plexapp.plugins.library&state=" + request.state + "&time=" + request.position.toStr() + "000&duration=" + request.duration.toStr() + "000"
+    response = msHttp("GET", m.store.serverUri + path, plexHeaders(m.store.serverToken), "", 8000)
+    return {ok: response.status >= 200 and response.status <= 299}
+end function

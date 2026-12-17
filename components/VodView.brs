@@ -168,11 +168,14 @@ sub openUnifiedSearchResult()
     selected = m.top.searchSelection
     config = m.top.config
     if not m.top.active or type(selected) <> "roAssociativeArray" or type(config) <> "roAssociativeArray" then return
-    if textValue(config.providerType) = "xtream" or selected.accountScope <> config.accountScope then return
+    xtream = textValue(config.providerType) = "xtream"
+    ' A media title page names the exact Xtream item; search results do not.
+    if (xtream and selected.direct <> true) or selected.accountScope <> config.accountScope then return
     if selected.kind <> m.kind or (m.kind <> "movie" and m.kind <> "series") then return
     if not CreateObject("roRegex", "^[1-9][0-9]{0,9}$", "").isMatch(textValue(selected.id)) then return
     m.fromUnifiedSearch = true
     m.shelf = "catalog"
+    if xtream then m.shelf = "categories"
     m.query = left(textValue(selected.query), 120)
     m.category = ""
     m.providerId = ""

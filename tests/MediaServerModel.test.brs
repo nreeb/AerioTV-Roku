@@ -1,0 +1,54 @@
+sub main()
+    if msCleanTitle("EN - The Thing (1982) [4K]") <> "thething" then stop
+    if not msSameTitle({tmdbId: "", title: "Up", year: 2009}, {tmdbId: "1", title: "UP (2009)", year: 2009}) then stop
+    if msSameTitle({tmdbId: "", title: "The Thing", year: 1982}, {tmdbId: "", title: "The Thing", year: 2011}) then stop
+    card = msCard({title: "A", tmdbId: "5"})
+    if msBadge(card) <> "Request" then stop
+    card.playlistId = "9"
+    if msBadge(card) <> "In Playlist" then stop
+    card.status = 5
+    if msBadge(card) <> "Available" then stop
+    if msRequestLabel(msCard({title: "A", tmdbId: "5", playlistId: "9"}), []) <> "Request" then stop
+    if msRequestLabel(msCard({title: "A", tmdbId: "5", ratingKey: "3"}), []) <> "" then stop
+    seasons = msSeerrSeasons({mediaInfo: {seasons: [{seasonNumber: 1, status: 5}]}, seasons: [{seasonNumber: 0}, {seasonNumber: 1}, {seasonNumber: 2}]})
+    if seasons.count() <> 2 or not seasons[1].requestable or seasons[0].requestable then stop
+    if msRequestLabel(msCard({kind: "series", title: "S", tmdbId: "7"}), seasons) <> "Request Missing Seasons" then stop
+    movie = msSeerrCard(ParseJson("{" + chr(34) + "id" + chr(34) + ":12," + chr(34) + "mediaType" + chr(34) + ":" + chr(34) + "movie" + chr(34) + "," + chr(34) + "title" + chr(34) + ":" + chr(34) + "M" + chr(34) + "," + chr(34) + "releaseDate" + chr(34) + ":" + chr(34) + "2020-01-01" + chr(34) + "}"))
+    if movie = invalid or movie.tmdbId <> "12" or movie.year <> 2020 or movie.badge <> "Request" then stop
+    if msSeerrAddress("192.168.1.5:5055/") <> "http://192.168.1.5:5055" then stop
+    if msSeerrAddress("https://user@host") <> "" then stop
+    episodes = [{viewOffset: 0, viewCount: 1}, {viewOffset: 0, viewCount: 0, episode: 2}]
+    if msNextEpisode(episodes).episode <> 2 then stop
+    watch = msStallWatch()
+    if msStallTick(watch, 1, false, true) then stop
+    if msStallTick(watch, 20, true, true) then stop
+    if not msStallTick(watch, 32, true, true) then stop
+    listTests()
+    print "ALL TESTS PASSED"
+end sub
+
+sub listTests()
+    if msCollections(12)[0].id <> "christmas" or msCollections(10)[0].id <> "halloween" then stop
+    halloween = msCollection("halloween")
+    if not msCollectionMatches(halloween, "The Ghosts of Summer") or msCollectionMatches(halloween, "Ghostbusters Again") then stop
+    one = msCard({title: "Up", year: 2009, tmdbId: "1", ratingKey: "5"})
+    list = msWatchToggle([], one)
+    if list.count() <> 1 or msWatchToggle(list, one).count() <> 0 then stop
+    waiting = [{key: "movie:1", card: one, state: "waiting"}]
+    arrived = [{key: "movie:1", card: one, state: "ready"}]
+    if msReadyUpdate({}, arrived, 10).newly.count() <> 0 then stop
+    first = msReadyUpdate({}, waiting, 10)
+    second = msReadyUpdate(first.board, arrived, 20)
+    if second.newly.count() <> 1 or second.board.ready.count() <> 1 then stop
+    if msReadyMessage(second.newly) <> "Up is ready to watch" then stop
+    third = msReadyUpdate(second.board, arrived, 30)
+    if third.newly.count() <> 0 or third.board.ready.count() <> 1 then stop
+    if msReadyDismiss(third.board, one).ready.count() <> 0 then stop
+    merge = {seen: {}, sources: [{done: false, buffer: [msCard({title: "Alien", ratingKey: "1"}), msCard({title: "Cars", ratingKey: "2"})]}, {done: false, buffer: [msCard({title: "Alien", playlistId: "7"}), msCard({title: "Brave", playlistId: "8"})]}]}
+    all = []
+    msMergeStep(merge, all)
+    if all.count() <> 2 or all[0].playlistId <> "7" or all[1].title <> "Brave" then stop
+    merge.sources[1].done = true
+    msMergeStep(merge, all)
+    if all.count() <> 3 or all[2].title <> "Cars" then stop
+end sub

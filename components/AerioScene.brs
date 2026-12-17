@@ -102,6 +102,7 @@ sub init()
     m.dvr.observeField("deleted", "onDvrDeleted")
     m.settingsHub = m.top.findNode("settingsHub")
     m.settingsHub.observeField("selection", "onSettingsHubSelection")
+    m.top.findNode("mediaReady").observeField("due", "onMediaReadyDue")
     m.settingsHub.observeField("closed", "onSettingsHubBack")
     m.video = m.top.findNode("video")
     m.playerOkDown = false
@@ -3050,6 +3051,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
     end if
     if m.page = "phoneSetup" then return true
+    if m.page = "media" then return true
     if m.page = "welcome"
         if press and (key = "left" or key = "right" or key = "up" or key = "down")
             m.setupIndex = 1 - m.setupIndex
