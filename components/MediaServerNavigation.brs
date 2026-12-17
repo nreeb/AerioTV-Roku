@@ -8,7 +8,7 @@ end function
 
 function openMediaHub(kind as string, open as string) as boolean
     if userProfileGateClosed() or not mediaHubAllowed() then return false
-    if open = "home" and (m.mediaBypass = true or not msConfigured()) then return false
+    if open <> "settings" and (m.mediaBypass = true or not msConfigured()) then return false
     stopPlayback()
     m.guide.active = false
     m.guide.visible = false
@@ -66,9 +66,9 @@ sub onMediaPlaylist(event as object)
     if m.page <> "library" or selected.id = "" then return
     connection = connectionStoreEntry(m.connectionStore, m.selectedConnectionId)
     if connection <> invalid and connection.provider = "xtream"
-        m.vod.searchSelection = {direct: true, accountScope: m.accountIdentity, kind: selected.kind, id: selected.id, query: selected.query}
+        m.vod.searchSelection = {direct: true, accountScope: m.accountIdentity, kind: selected.kind, id: selected.id, query: selected.query, play: selected.play = true}
     else
-        m.vod.searchSelection = {accountScope: normalizeBaseUrl(m.baseUrl) + "|" + m.serverAccountId, kind: selected.kind, id: selected.id, query: selected.query}
+        m.vod.searchSelection = {accountScope: normalizeBaseUrl(m.baseUrl) + "|" + m.serverAccountId, kind: selected.kind, id: selected.id, query: selected.query, play: selected.play = true}
     end if
 end sub
 
@@ -76,7 +76,7 @@ function reopenMediaHub() as boolean
     kind = m.mediaHubReturn
     m.mediaHubReturn = invalid
     if kind = invalid then return false
-    return openMediaHub(kind, "home")
+    return openMediaHub(kind, "back")
 end function
 
 sub onMediaWatchlistRemoved(event as object)

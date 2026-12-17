@@ -36,6 +36,7 @@ sub onActive()
     m.sub = "foryou"
     m.query = ""
     m.view = "browse"
+    m.listCard = invalid
     m.homeRows = {}
     m.homeAge = {}
     m.libraries = {}
@@ -50,8 +51,17 @@ sub onActive()
     if config.open = "settings" or not msConfigured()
         showSettings()
     else
+        ' Back from the playlist's page: the studio, network, collection or search that was up.
+        kept = m.kept
+        returning = config.open = "back" and kept <> invalid and kept.kind = m.kind and kept.scope = config.scope
+        if returning
+            m.sub = kept.sub
+            m.query = kept.query
+        end if
         showBrowse()
+        if returning and kept.list <> invalid and kept.query = kept.list.title then openCard(kept.list)
     end if
+    m.kept = invalid
 end sub
 
 ' ---- Tasks ----
@@ -432,6 +442,7 @@ end sub
 
 sub openCard(card as object)
     if card.kind = "brand" or card.kind = "collection"
+        m.listCard = card
         m.sub = "library"
         m.query = card.title
         drawSubs()
@@ -500,14 +511,15 @@ sub drawTitleActions()
     result = m.title
     card = result.card
     actions = []
-    if card.playlistId <> "" then actions.push({label: "Watch from Playlist", id: "playlist"})
+    ' Every play button first, the playlist's ahead of Plex's; episode lists after them.
+    if card.playlistId <> "" then actions.push({label: "Play from Playlist", id: "playlist"})
     if card.ratingKey <> ""
         if card.kind = "movie" and result.movie <> invalid
             if result.movie.viewOffset > 0
                 actions.push({label: "Resume from Plex", id: "plex"})
                 actions.push({label: "Play from Beginning", id: "restart"})
             else
-                actions.push({label: "Watch from Plex", id: "plex"})
+                actions.push({label: "Play from Plex", id: "plex"})
             end if
         else if card.kind = "series" and result.episodes.count() > 0
             e = result.nextUp
@@ -515,6 +527,7 @@ sub drawTitleActions()
             actions.push({label: "Episodes on Plex", id: "episodes"})
         end if
     end if
+    if card.kind = "series" and card.playlistId <> "" then actions.push({label: "Episodes in Playlist", id: "playlistEpisodes"})
     label = msRequestLabel(card, result.seasons)
     if label <> "" and msHasSeerr(m.store) then actions.push({label: label, id: "request"})
     line = msStatusLine(card)
@@ -546,8 +559,9 @@ sub onAction()
     else if action.id = "dismiss"
         dismissReady(card)
         drawTitleActions()
-    else if action.id = "playlist"
-        m.top.playlistRequested = {kind: card.kind, id: card.playlistId, query: card.title}
+    else if action.id = "playlist" or action.id = "playlistEpisodes"
+        m.kept = {kind: m.kind, scope: m.top.config.scope, sub: m.sub, query: m.query, list: m.listCard}
+        m.top.playlistRequested = {kind: card.kind, id: card.playlistId, query: card.title, play: action.id = "playlist"}
     else if action.id = "plex"
         play(card.ratingKey, m.title.movie.viewOffset)
     else if action.id = "restart"
