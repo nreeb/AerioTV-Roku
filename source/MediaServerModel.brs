@@ -81,7 +81,7 @@ end function
 
 ' One title, whichever server it came from.
 function msCard(values as object) as object
-    card = {key: "", kind: "movie", title: "", year: 0, tmdbId: "", poster: "", overview: "", ratingKey: "", playlistId: "", status: 0, downloading: false, percent: -1, badge: "", progress: 0.0, subtitle: ""}
+    card = {key: "", kind: "movie", title: "", year: 0, tmdbId: "", poster: "", overview: "", ratingKey: "", playlistId: "", status: 0, downloading: false, percent: -1, badge: "", progress: 0.0, subtitle: "", rating: 0.0}
     card.append(values)
     if card.key = ""
         if card.tmdbId <> ""
@@ -270,7 +270,8 @@ function msPlexItem(raw as dynamic) as dynamic
     if plexType <> "movie" and plexType <> "show" and plexType <> "episode" and plexType <> "season" then return invalid
     media = msMap(msArray(item.Media)[0])
     part = msMap(msArray(media.Part)[0])
-    out = {ratingKey: msText(item.ratingKey), plexType: plexType, title: msText(item.title), year: msNumber(item.year), tmdbId: msPlexTmdbId(item), overview: msText(item.summary), thumb: msText(item.thumb), viewOffset: msSeconds(item.viewOffset), viewCount: msNumber(item.viewCount), duration: msSeconds(item.duration), partKey: msText(part.key), direct: msPlexPlayable(media, part), season: msNumber(item.parentIndex), episode: msNumber(item.index), showKey: msText(item.grandparentRatingKey), showTitle: msText(item.grandparentTitle), showThumb: msText(item.grandparentThumb)}
+    out = {ratingKey: msText(item.ratingKey), plexType: plexType, title: msText(item.title), year: msNumber(item.year), tmdbId: msPlexTmdbId(item), overview: msText(item.summary), thumb: msText(item.thumb), viewOffset: msSeconds(item.viewOffset), viewCount: msNumber(item.viewCount), duration: msSeconds(item.duration), partKey: msText(part.key), direct: msPlexPlayable(media, part), season: msNumber(item.parentIndex), episode: msNumber(item.index), showKey: msText(item.grandparentRatingKey), showTitle: msText(item.grandparentTitle), showThumb: msText(item.grandparentThumb), rating: msRatingValue(item.audienceRating)}
+    if out.rating <= 0 then out.rating = msRatingValue(item.rating)
     out.intro = invalid
     for each marker in msArray(item.Marker)
         if msText(marker.type) = "intro" then out.intro = {start: msSeconds(marker.startTimeOffset), finish: msSeconds(marker.endTimeOffset)}
@@ -299,7 +300,7 @@ end function
 
 ' An episode stands for its show on a poster row.
 function msPlexCard(item as object, server as object) as object
-    values = {ratingKey: item.ratingKey, title: item.title, year: item.year, tmdbId: item.tmdbId, overview: item.overview, poster: msPlexPoster(msText(server.uri), msText(server.token), item.thumb)}
+    values = {ratingKey: item.ratingKey, title: item.title, year: item.year, tmdbId: item.tmdbId, overview: item.overview, rating: item.rating, poster: msPlexPoster(msText(server.uri), msText(server.token), item.thumb)}
     if item.plexType = "show" then values.kind = "series"
     if item.plexType = "episode" or item.plexType = "season"
         values.kind = "series"
@@ -307,6 +308,7 @@ function msPlexCard(item as object, server as object) as object
         values.tmdbId = ""
         values.year = 0
         values.title = item.showTitle
+        values.rating = 0.0
         values.poster = msPlexPoster(msText(server.uri), msText(server.token), item.showThumb)
         if item.plexType = "episode" then values.subtitle = "S" + item.season.toStr() + " E" + item.episode.toStr()
     end if
@@ -362,7 +364,7 @@ function msSeerrCard(raw as dynamic, forced = "" as string) as dynamic
     kind = "movie"
     if mediaType = "tv" then kind = "series"
     percent = msSeerrPercent(media)
-    card = msCard({kind: kind, tmdbId: msText(o.id), title: title, year: msNumber(left(date, 4)), poster: poster, overview: msText(o.overview), status: msNumber(media.status), downloading: percent >= 0, percent: percent, ratingKey: msText(media.ratingKey)})
+    card = msCard({kind: kind, tmdbId: msText(o.id), title: title, year: msNumber(left(date, 4)), poster: poster, overview: msText(o.overview), status: msNumber(media.status), downloading: percent >= 0, percent: percent, ratingKey: msText(media.ratingKey), rating: msRatingValue(o.voteAverage)})
     card.badge = msBadge(card)
     return card
 end function
@@ -411,8 +413,8 @@ end function
 
 ' The studio and network rows.
 function msBrands(kind as string) as object
-    if kind = "movie" then return [{id: 2, label: "Disney"}, {id: 3, label: "Pixar"}, {id: 420, label: "Marvel"}, {id: 1, label: "Lucasfilm"}, {id: 174, label: "Warner Bros."}, {id: 33, label: "Universal"}, {id: 4, label: "Paramount"}, {id: 41077, label: "A24"}]
-    return [{id: 213, label: "Netflix"}, {id: 49, label: "HBO"}, {id: 2552, label: "Apple TV+"}, {id: 2739, label: "Disney+"}, {id: 1024, label: "Prime Video"}, {id: 453, label: "Hulu"}, {id: 4330, label: "Paramount+"}]
+    if kind = "movie" then return [{id: 2, label: "Disney"}, {id: 3, label: "Pixar"}, {id: 420, label: "Marvel Studios"}, {id: 174, label: "Warner Bros."}, {id: 33, label: "Universal"}, {id: 4, label: "Paramount"}, {id: 34, label: "Sony Pictures"}, {id: 127928, label: "20th Century Studios"}, {id: 521, label: "DreamWorks Animation"}, {id: 1, label: "Lucasfilm"}, {id: 41077, label: "A24"}, {id: 1632, label: "Lionsgate"}]
+    return [{id: 213, label: "Netflix"}, {id: 1024, label: "Prime Video"}, {id: 2739, label: "Disney+"}, {id: 49, label: "HBO"}, {id: 453, label: "Hulu"}, {id: 2552, label: "Apple TV+"}, {id: 4330, label: "Paramount+"}, {id: 3353, label: "Peacock"}, {id: 6, label: "NBC"}, {id: 16, label: "CBS"}, {id: 2, label: "ABC"}, {id: 19, label: "FOX"}, {id: 174, label: "AMC"}, {id: 318, label: "Starz"}, {id: 71, label: "The CW"}, {id: 4, label: "BBC One"}]
 end function
 
 function msSeerrAddress(raw as string) as string
@@ -477,4 +479,21 @@ function msStallTick(w as object, now as integer, buffering as boolean, wantsToP
     if w.stalls.count() < 3 and now - began < limit then return false
     msStallReset(w, now)
     return true
+end function
+
+' A rating out of ten with one decimal, or nothing.
+function msRatingText(rating as dynamic) as string
+    if rating = invalid then return ""
+    value = rating * 1.0
+    if value <= 0 then return ""
+    tenths = int(value * 10 + 0.5)
+    return (tenths \ 10).toStr() + "." + (tenths mod 10).toStr()
+end function
+
+function msRatingValue(value as dynamic) as float
+    if value = invalid then return 0.0
+    t = type(value)
+    if t = "roString" or t = "String" then return val(value)
+    if t = "roInteger" or t = "Integer" or t = "roFloat" or t = "Float" or t = "roDouble" or t = "Double" or t = "LongInteger" then return value * 1.0
+    return 0.0
 end function

@@ -16,16 +16,14 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerLibrary.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
   <script type="text/brightscript" uri="MediaHub.brs" />
   <script type="text/brightscript" uri="MediaHubCategories.brs" />
-  <script type="text/brightscript" uri="MediaHubLibraryBar.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x081525FF" />
     <TopNavigation id="kinds" translation="[96,20]" availableWidth="1728" pillWidth="199" labelFontSize="22" />
     <TopNavigation id="subs" translation="[96,88]" availableWidth="1728" pillWidth="199" labelFontSize="20" allowUp="true" style="choice" />
-    <!-- Library's own tools, shown only in Library. -->
-    <TopNavigation id="libBar" translation="[96,146]" availableWidth="1728" pillWidth="240" labelFontSize="20" allowUp="true" style="choice" visible="false" />
     <Label id="status" translation="[96,150]" width="1728" height="34" horizAlign="center" font="font:SmallestSystemFont" color="0x9EB5C9FF" />
     <!-- TMDB's credit where its posters and art show, in the status line's place once titles are up. -->
     <Group id="credit" visible="false">
@@ -35,7 +33,19 @@
       </Label>
     </Group>
     <RowList id="rows" translation="[96,190]" itemComponentName="MediaCard" numRows="2" itemSize="[1728,450]" rowItemSize="[[220,392]]" rowItemSpacing="[[24,0]]" showRowLabel="[true]" rowLabelOffset="[[0,12]]" vertFocusAnimationStyle="floatingFocus" rowFocusAnimationStyle="floatingFocus" rowLabelColor="0xE8F3FAFF" focusBitmapBlendColor="0x1AC4D8FF" />
-    <MarkupGrid id="grid" translation="[120,200]" itemComponentName="MediaCard" numColumns="7" numRows="2" itemSize="[220,392]" itemSpacing="[24,30]" vertFocusAnimationStyle="floatingFocus" focusBitmapBlendColor="0x1AC4D8FF" visible="false" />
+    <!-- The Library header, as on the other AerioTV apps: title and count, Search, Sort, Filter and
+         Browse by, then the playlist's groups as pills. -->
+    <Group id="libHeader" visible="false">
+      <Label id="libTitle" translation="[96,146]" height="56" vertAlign="center" color="0xE8F3FAFF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="34" />
+      </Label>
+      <Label id="libCount" translation="[96,146]" width="200" height="56" vertAlign="center" color="0x9EB5C9FF">
+        <Font role="font" uri="font:SystemFontFile" size="24" />
+      </Label>
+      <TopNavigation id="libBar" translation="[1000,149]" pillWidth="196" pillGap="12" labelFontSize="20" allowUp="true" style="choice" />
+      <RowList id="genres" translation="[96,212]" itemComponentName="MediaPill" numRows="1" itemSize="[1728,48]" rowItemSize="[[220,48]]" rowItemSpacing="[[12,0]]" showRowLabel="[false]" drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
+    </Group>
+    <MarkupGrid id="grid" translation="[120,276]" itemComponentName="MediaCard" numColumns="7" numRows="2" itemSize="[220,392]" itemSpacing="[24,16]" vertFocusAnimationStyle="floatingFocus" focusBitmapBlendColor="0x1AC4D8FF" visible="false" />
     <Group id="page" visible="false">
       <Rectangle width="1920" height="1080" color="0x081525FF" />
       <Label id="pageTitle" translation="[460,90]" width="1340" height="100" wrap="true" maxLines="2" font="font:LargeBoldSystemFont" color="0xE8F3FAFF" />
@@ -46,10 +56,14 @@
       <AerioPillList id="actions" translation="[1250,210]" itemSize="[560,62]" numRows="10" itemSpacing="[0,8]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
       <Label id="pageNote" translation="[460,900]" width="1340" height="60" wrap="true" font="font:SmallSystemFont" color="0xFFB020FF" />
     </Group>
-    <!-- The playlist's categories, over the grid while one is picked. -->
+    <!-- Sort, Filter, Browse by and card options, over the screen while one is open. -->
     <Group id="categoryPicker" visible="false">
-      <Rectangle translation="[560,150]" width="800" height="860" color="0x0D1E33F2" />
-      <AerioPillList id="categoryList" translation="[600,190]" itemSize="[720,56]" numRows="13" itemSpacing="[0,6]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
+      <Rectangle width="1920" height="1080" color="0x00000080" />
+      <Rectangle translation="[560,110]" width="800" height="900" color="0x0D1E33F2" />
+      <Label id="pickerTitle" translation="[600,130]" width="720" height="60" vertAlign="center" color="0xE8F3FAFF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="32" />
+      </Label>
+      <AerioPillList id="categoryList" translation="[600,206]" itemSize="[720,56]" numRows="13" itemSpacing="[0,6]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
     </Group>
     <MediaPlayer id="player" visible="false" />
     <Timer id="pinClock" duration="3" repeat="true" />

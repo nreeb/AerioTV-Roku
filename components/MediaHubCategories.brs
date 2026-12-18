@@ -1,9 +1,9 @@
-' The playlist's categories in Library, as on the other AerioTV apps: a Category pill opens the
-' list, and picking one shows that category's titles. All Categories goes back to the full
-' library with the media server's titles merged in.
+' The Library header, laid out as on the other AerioTV apps: the title and count, then Search,
+' Sort, Filter and Browse by, then the playlist's groups as pills. Roku has no text field to type
+' into in place, so Search opens the keyboard, and the menus open over the screen as lists.
 
 function categoriesOffered() as boolean
-    return m.sub = "library" and m.query = "" and m.top.config.xtream <> true and msText(m.top.config.apiKey) <> ""
+    return m.sub = "library" and m.top.config.xtream <> true and msText(m.top.config.apiKey) <> ""
 end function
 
 function categoryNow() as string
@@ -11,72 +11,375 @@ function categoryNow() as string
     return msText(m.categoryFor[m.kind])
 end function
 
-function categoryPill() as object
-    label = categoryNow()
-    if label = "" then label = "Categories"
-    if len(label) > 18 then label = left(label, 16) + "..."
-    return {id: "category", label: label, enabled: true}
+function sortNow() as string
+    return msSortId(msMap(m.store.libSort)[m.kind])
 end function
 
-sub openCategoryPicker()
-    if m.categoryNames = invalid then m.categoryNames = {}
+function hiddenGroups() as object
+    return msArray(msMap(m.store.hiddenGroups)[m.kind])
+end function
+
+' Searching, or narrowed to a group or a Browse by pick: the cards say where each title plays from.
+function libraryNarrowed() as boolean
+    return m.query <> "" or m.listCard <> invalid or categoryNow() <> ""
+end function
+
+sub initLibraryHeader()
+    m.libHeader = m.top.findNode("libHeader")
+    m.libTitle = m.top.findNode("libTitle")
+    m.libCount = m.top.findNode("libCount")
+    m.libBar = m.top.findNode("libBar")
+    m.genres = m.top.findNode("genres")
     m.categoryPicker = m.top.findNode("categoryPicker")
     m.categoryList = m.top.findNode("categoryList")
-    if m.categoryListWatched <> true
-        m.categoryList.observeField("itemSelected", "onCategoryPicked")
-        m.categoryListWatched = true
+    m.pickerTitle = m.top.findNode("pickerTitle")
+    m.libBar.observeField("selection", "onLibBar")
+    m.libBar.observeField("exitRequested", "onLibBarExit")
+    m.genres.observeField("rowItemSelected", "onGenrePicked")
+    m.categoryList.observeField("itemSelected", "onPickerPicked")
+    m.categoryNames = {}
+    m.plexIndex = {}
+end sub
+
+' The header shows only over Library; the status line and TMDB's credit move out of its way.
+sub drawLibraryHeader()
+    shown = m.view = "browse" and m.sub = "library"
+    m.libHeader.visible = shown
+    if not shown
+        m.status.translation = [96, 150]
+        m.credit.translation = [0, 0]
+        return
+    end if
+    m.status.translation = [96, 560]
+    pickName = ""
+    if m.listCard <> invalid then pickName = m.listCard.title
+    m.libTitle.text = msLibraryHeading(m.kind, m.query, pickName)
+    width = m.libTitle.localBoundingRect().width
+    m.libCount.translation = [96 + width + 18, 146]
+    count = 0
+    if m.shownGrid <> invalid then count = m.shownGrid.count()
+    more = false
+    if m.query = "" and m.listCard = invalid
+        shelf = m.libraries[m.kind]
+        more = shelf = invalid or not shelf.done
+    end if
+    m.libCount.text = ""
+    if count > 0 then m.libCount.text = msLibraryCount(count, more)
+    drawLibBar()
+    drawGenres()
+    m.credit.translation = [0, 62]
+end sub
+
+sub drawLibBar()
+    items = [{id: "search", label: "Search", enabled: true}]
+    if m.query <> "" and m.listCard = invalid then items.push({id: "clear", label: "Clear  ×", enabled: true})
+    items.push({id: "sort", label: "Sort", enabled: true})
+    if categoriesOffered() then items.push({id: "filter", label: "Filter", enabled: true})
+    items.push({id: "browseby", label: "Browse by", enabled: true})
+    if m.listCard <> invalid
+        label = m.listCard.title
+        if len(label) > 11 then label = left(label, 10) + "…"
+        items.push({id: "pick", label: label + "  ×", enabled: true})
+    end if
+    ' Right-aligned, so a long title keeps the room on the left.
+    m.libBar.translation = [1824 - items.count() * 208 + 12, 149]
+    m.libTitle.width = 0
+    if m.libBar.items = invalid or FormatJson(m.libBar.items) <> FormatJson(items) then m.libBar.items = items
+    ' Filter is lit while any group is hidden.
+    selected = ""
+    if hiddenGroups().count() > 0 then selected = "filter"
+    m.libBar.selected = selected
+end sub
+
+' All, then the playlist's groups that are not hidden; hidden while searching or on a pick.
+sub drawGenres()
+    offered = categoriesOffered() and m.query = "" and m.listCard = invalid
+    if not offered
+        m.genres.visible = false
+        return
     end if
     names = m.categoryNames[m.kind]
     if names = invalid
-        m.status.text = "Loading categories..."
-        m.categoryWanted = true
-        runTask("cats", {op: "categories", kind: m.kind})
+        m.genres.visible = false
+        askForCategories()
         return
     end if
-    m.categoryWanted = false
-    if names.count() = 0
-        m.status.text = "This playlist has no categories."
-        return
-    end if
+    pills = msGenrePills(names, hiddenGroups())
+    m.genres.visible = pills.count() > 1
+    now = categoryNow()
+    key = m.kind + "|" + now + "|" + pills.join("|")
+    if m.genresDrawn = key then return
+    m.genresDrawn = key
     content = CreateObject("roSGNode", "ContentNode")
-    content.createChild("ContentNode").title = "All Categories"
+    row = content.createChild("ContentNode")
     picked = 0
-    for i = 0 to names.count() - 1
-        content.createChild("ContentNode").title = names[i]
-        if names[i] = categoryNow() then picked = i + 1
+    for i = 0 to pills.count() - 1
+        node = row.createChild("ContentNode")
+        node.title = pills[i]
+        on = (i = 0 and now = "") or (i > 0 and pills[i] = now)
+        node.addFields({picked: on})
+        if on then picked = i
     end for
-    m.categoryList.content = content
-    m.categoryList.jumpToItem = picked
-    m.categoryPicker.visible = true
-    m.subs.active = false
-    m.categoryList.setFocus(true)
+    m.genres.content = content
+    m.genres.jumpToRowItem = [0, picked]
+    m.genrePills = pills
+end sub
+
+sub askForCategories()
+    if m.categoryNames[m.kind] <> invalid then return
+    running = m.tasks.cats
+    if running <> invalid and running.state = "run" and running.request.kind = m.kind then return
+    runTask("cats", {op: "categories", kind: m.kind})
 end sub
 
 sub onCategories(result as object)
-    if m.categoryNames = invalid then m.categoryNames = {}
     if result.ok then m.categoryNames[result.kind] = result.names else m.categoryNames[result.kind] = []
-    if m.status.text = "Loading categories..." then m.status.text = ""
-    if m.categoryWanted = true and result.kind = m.kind then openCategoryPicker()
+    if result.kind <> m.kind then return
+    drawLibraryHeader()
+    if m.pendingPicker = "filter" then openFilter()
 end sub
 
-sub onCategoryPicked()
-    index = m.categoryList.itemSelected
-    names = m.categoryNames[m.kind]
+sub onGenrePicked()
+    picked = m.genres.rowItemSelected
+    if m.genrePills = invalid or picked = invalid or picked[1] >= m.genrePills.count() then return
     name = ""
-    if index > 0 and names <> invalid and index <= names.count() then name = names[index - 1]
-    closeCategoryPicker()
+    if picked[1] > 0 then name = m.genrePills[picked[1]]
+    ' The pill already picked clears it.
+    if name = categoryNow() then name = ""
+    pickCategory(name)
+    m.genres.setFocus(true)
+end sub
+
+sub pickCategory(name as string)
     if name = categoryNow() then return
     m.categoryFor[m.kind] = name
     ' The cached library belongs to the old pick.
     m.libraries.delete(m.kind)
     m.shelfAge.delete(m.kind)
-    drawSubs()
+    if name <> "" then askForPlexIndex()
     showLibrary()
 end sub
+
+' Plex's titles stay linked inside a group: its index is read once per tab.
+sub askForPlexIndex()
+    if not msHasPlex(m.store) or m.plexIndex[m.kind] <> invalid then return
+    runTask("pidx", {op: "plexIndex", kind: m.kind})
+end sub
+
+sub onPlexIndex(result as object)
+    if not result.ok then return
+    m.plexIndex[result.kind] = result.index
+    shelf = m.libraries[result.kind]
+    if result.kind = m.kind and m.sub = "library" and shelf <> invalid and categoryNow() <> ""
+        if msPlexLink(shelf.all, result.index) > 0 then drawGrid(shelf.all)
+    end if
+end sub
+
+' ---- The header's buttons ----
+
+sub onLibBar()
+    choice = m.libBar.selection
+    if choice = "search"
+        label = "Search movies"
+        if m.kind = "series" then label = "Search TV shows"
+        askText(label, "", "onSearchText")
+    else if choice = "clear" or choice = "pick"
+        m.query = ""
+        m.listCard = invalid
+        drawSubs()
+        showLibrary()
+        m.libBar.active = true
+    else if choice = "sort"
+        openSort()
+    else if choice = "filter"
+        openFilter()
+    else if choice = "browseby"
+        openBrowseBy()
+    end if
+end sub
+
+sub onLibBarExit()
+    reason = m.libBar.exitRequested
+    if reason = "down"
+        if m.genres.visible and m.genres.content <> invalid
+            m.genres.setFocus(true)
+        else
+            focusGrid()
+        end if
+    else
+        m.subs.active = true
+    end if
+end sub
+
+sub focusHeader()
+    m.kinds.active = false
+    m.subs.active = false
+    m.libBar.active = true
+end sub
+
+sub focusGrid()
+    if m.grid.content <> invalid and m.grid.content.getChildCount() > 0
+        m.kinds.active = false
+        m.subs.active = false
+        m.grid.setFocus(true)
+    else
+        focusHeader()
+    end if
+end sub
+
+' Up and down between the header's rows and the grid.
+function libraryKey(key as string) as boolean
+    if m.view <> "browse" or m.sub <> "library" then return false
+    if m.genres.hasFocus()
+        if key = "up" then focusHeader()
+        if key = "down" then focusGrid()
+        return key = "up" or key = "down"
+    end if
+    if key = "up" and m.grid.hasFocus()
+        if m.genres.visible and m.genres.content <> invalid then m.genres.setFocus(true) else focusHeader()
+        return true
+    end if
+    return false
+end function
+
+' ---- Menus over the screen ----
+
+sub openPicker(mode as string, title as string, items as object, focusAt as integer)
+    m.pickerMode = mode
+    m.pickerItems = items
+    m.pendingPicker = ""
+    m.pickerTitle.text = title
+    if not m.categoryPicker.visible
+        m.pickerFrom = "header"
+        if m.grid.hasFocus() then m.pickerFrom = "grid"
+        if m.rows.hasFocus() then m.pickerFrom = "rows"
+    end if
+    content = CreateObject("roSGNode", "ContentNode")
+    for each item in items
+        content.createChild("ContentNode").title = item.label
+    end for
+    m.categoryList.content = content
+    if focusAt < 0 or focusAt >= items.count() then focusAt = 0
+    m.categoryList.jumpToItem = focusAt
+    m.categoryPicker.visible = true
+    m.subs.active = false
+    m.libBar.active = false
+    m.categoryList.setFocus(true)
+end sub
+
+function checked(on as boolean, label as string) as string
+    if on then return "✓  " + label
+    return "     " + label
+end function
+
+sub openSort()
+    items = []
+    at = 0
+    for each option in msSortOptions()
+        if option.id = sortNow() then at = items.count()
+        items.push({label: checked(option.id = sortNow(), option.label), id: option.id})
+    end for
+    openPicker("sort", "Sort", items, at)
+end sub
+
+sub openFilter()
+    names = m.categoryNames[m.kind]
+    if names = invalid
+        m.pendingPicker = "filter"
+        askForCategories()
+        return
+    end if
+    if names.count() = 0
+        m.status.text = "This playlist has no groups."
+        return
+    end if
+    at = 0
+    if m.categoryPicker.visible and m.pickerMode = "filter" then at = m.categoryList.itemFocused
+    hidden = msKeySet(hiddenGroups())
+    items = [{label: "Show All Groups", id: ""}]
+    for each name in names
+        items.push({label: checked(hidden[name] = invalid, name), id: name})
+    end for
+    openPicker("filter", "Filter", items, at)
+end sub
+
+sub openBrowseBy()
+    items = []
+    at = 0
+    for each entry in msBrowseByItems(m.kind, CreateObject("roDateTime").getMonth(), requestsOn())
+        on = m.listCard <> invalid and m.listCard.key = entry.card.key
+        if on then at = items.count()
+        items.push({label: checked(on, entry.label), card: entry.card})
+    end for
+    items.push({label: "Clear, show the whole library", id: "clear"})
+    openPicker("browseby", "Browse by", items, at)
+end sub
+
+sub onPickerPicked()
+    item = m.pickerItems[m.categoryList.itemSelected]
+    if item = invalid then return
+    if m.pickerMode = "sort"
+        closeCategoryPicker()
+        m.store = msStoreWrite({libSort: mapWith(m.store.libSort, m.kind, item.id)})
+        if m.query = "" and m.listCard = invalid then showLibrary() else drawGrid(m.listCards)
+    else if m.pickerMode = "filter"
+        if item.id = ""
+            hidden = []
+        else
+            hidden = msToggleName(hiddenGroups(), item.id)
+        end if
+        m.store = msStoreWrite({hiddenGroups: mapWith(m.store.hiddenGroups, m.kind, hidden)})
+        ' Hiding the group that is picked goes back to All.
+        if msKeySet(hidden)[categoryNow()] <> invalid then pickCategory("")
+        openFilter()
+        drawLibraryHeader()
+    else if m.pickerMode = "browseby"
+        closeCategoryPicker()
+        if item.card = invalid or (m.listCard <> invalid and m.listCard.key = item.card.key)
+            m.query = ""
+            m.listCard = invalid
+            drawSubs()
+            showLibrary()
+        else
+            openCard(item.card)
+        end if
+    else if m.pickerMode = "options"
+        closeCategoryPicker()
+        onCardOption(item)
+    end if
+end sub
+
+function mapWith(map as dynamic, key as string, value as dynamic) as object
+    out = {}
+    out.append(msMap(map))
+    out[key] = value
+    return out
+end function
 
 function closeCategoryPicker() as boolean
     if m.categoryPicker = invalid or not m.categoryPicker.visible then return false
     m.categoryPicker.visible = false
-    focusContent()
+    m.pickerMode = ""
+    if m.view <> "browse"
+        m.actions.setFocus(true)
+    else if m.pickerFrom = "grid" and m.sub = "library"
+        focusGrid()
+    else if m.pickerFrom = "header" and m.sub = "library"
+        focusHeader()
+    else
+        focusContent()
+    end if
     return true
 end function
+
+' A card's options, picked from its menu.
+sub onCardOption(item as object)
+    card = item.card
+    if card = invalid then return
+    if item.id = "details"
+        openCard(card)
+    else if item.id = "watchlist"
+        toggleWatchlist(card)
+        if m.sub = "foryou" then askForHome()
+    end if
+end sub
