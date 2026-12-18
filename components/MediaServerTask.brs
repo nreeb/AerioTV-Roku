@@ -1021,8 +1021,22 @@ function opSearch(request as object) as object
     end for
     playlist = playlistCards(kind, query)
     others = []
-    if requestsOn() then others = seerrCards("/search?query=" + msEncode(query) + "&page=1", kind)
-    return {ok: true, cards: mergeCards([mine, playlist, others])}
+    people = []
+    note = ""
+    if requestsOn()
+        response = seerr("GET", "/search?query=" + msEncode(query) + "&page=1")
+        if response.status >= 200 and response.status <= 299
+            others = msSeerrPage(response.data, kind)
+            ' A person's name also finds their titles, as the other AerioTV apps do.
+            person = msSearchPerson(response.data, query)
+            if person <> invalid
+                credits = seerr("GET", "/person/" + person.id + "/combined_credits")
+                people = msPersonCards(credits.data, kind, 20)
+                if people.count() > 0 then note = "Includes titles with " + person.name
+            end if
+        end if
+    end if
+    return {ok: true, cards: mergeCards([mine, playlist, others, people]), note: note}
 end function
 
 function opBrand(request as object) as object

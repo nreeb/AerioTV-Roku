@@ -41,7 +41,7 @@
       <Label id="libTitle" translation="[96,146]" height="56" vertAlign="center" color="0xE8F3FAFF">
         <Font role="font" uri="font:BoldSystemFontFile" size="34" />
       </Label>
-      <Label id="libCount" translation="[96,146]" width="200" height="56" vertAlign="center" color="0x9EB5C9FF">
+      <Label id="libCount" translation="[96,146]" width="700" height="56" vertAlign="center" color="0x9EB5C9FF">
         <Font role="font" uri="font:SystemFontFile" size="24" />
       </Label>
       <TopNavigation id="libBar" translation="[1000,149]" pillWidth="196" pillGap="12" labelFontSize="20" allowUp="true" style="choice" />

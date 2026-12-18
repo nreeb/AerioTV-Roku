@@ -469,6 +469,7 @@ sub showLibrary()
     m.grid.visible = true
     if m.query <> "" and m.listCard = invalid
         m.status.text = "Searching..."
+        m.searchNote = ""
         m.shownGrid = []
         m.grid.content = CreateObject("roSGNode", "ContentNode")
         runTask("list", {op: "search", kind: m.kind, query: m.query})
@@ -496,6 +497,7 @@ end sub
 sub onList(result as object)
     if m.sub <> "library" then return
     if result.op <> "library"
+        m.searchNote = msText(result.note)
         m.listCards = msArray(result.cards)
         drawGrid(m.listCards)
         return
@@ -672,6 +674,13 @@ sub onSearchText()
     text = takeText()
     if text = ""
         focusContent()
+        return
+    end if
+    ' A studio's or network's own name opens it, as a pick.
+    brand = invalid
+    if requestsOn() then brand = msBrandNamed(text, m.kind)
+    if brand <> invalid
+        openCard(brand)
         return
     end if
     m.query = text

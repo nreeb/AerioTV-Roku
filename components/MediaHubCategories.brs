@@ -65,7 +65,13 @@ sub drawLibraryHeader()
     end if
     m.libCount.text = ""
     if count > 0 then m.libCount.text = msLibraryCount(count, more)
+    ' A search that found a person says so beside the count.
+    if m.query <> "" and m.listCard = invalid and msText(m.searchNote) <> "" then m.libCount.text = m.libCount.text + "   ·   " + m.searchNote
     drawLibBar()
+    ' The count and any note stop short of the buttons.
+    room = m.libBar.translation[0] - m.libCount.translation[0] - 24
+    if room < 100 then room = 100
+    m.libCount.width = room
     drawGenres()
     m.credit.translation = [0, 62]
 end sub

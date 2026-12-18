@@ -129,6 +129,7 @@ function msBadgeColor(badge as string) as string
     if instr(1, badge, "Downloading") = 1 then return "0x8B5CF6FF"
     if badge = "In Playlist" then return "0x0FB5AEFF"
     if left(badge, 3) = "New" then return "0x1AC4D8FF"
+    if badge = "This season" then return "0xFFB020FF"
     if instr(1, badge, "Plex") > 0 then return "0x22A861FF"
     return "0x2A2F3AFF"
 end function
