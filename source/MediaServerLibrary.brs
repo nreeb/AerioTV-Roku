@@ -299,3 +299,46 @@ function msWithoutHidden(cards as object, list as object) as object
     end for
     return out
 end function
+
+' ---- Search ----
+
+' The studio or network a search names exactly, so it opens as that pick.
+function msBrandNamed(query as string, kind as string) as dynamic
+    wanted = lcase(query.trim())
+    for each brand in msBrands(kind)
+        if lcase(brand.label) = wanted then return msCard({kind: "brand", title: brand.label, key: "brand:" + brand.id.toStr(), ratingKey: brand.id.toStr()})
+    end for
+    return invalid
+end function
+
+' The first person in the request server's search whose name holds the whole query.
+function msSearchPerson(body as dynamic, query as string) as dynamic
+    wanted = lcase(query.trim())
+    if len(wanted) < 3 then return invalid
+    for each raw in msArray(msMap(body).results)
+        if msText(raw.mediaType) = "person" and instr(1, lcase(msText(raw.name)), wanted) > 0 and msText(raw.id) <> "" then return {id: msText(raw.id), name: msText(raw.name)}
+    end for
+    return invalid
+end function
+
+' A person's titles of this kind from their credits, most popular first, up to limit.
+function msPersonCards(body as dynamic, kind as string, limit as integer) as object
+    o = msMap(body)
+    raw = []
+    raw.append(msArray(o.cast))
+    raw.append(msArray(o.crew))
+    for each entry in raw
+        entry.popularityRank = msRatingValue(entry.popularity)
+    end for
+    raw.sortBy("popularityRank", "r")
+    out = []
+    seen = {}
+    for each entry in raw
+        card = msSeerrCard(entry)
+        if card <> invalid and card.kind = kind and seen[card.key] = invalid and out.count() < limit
+            seen[card.key] = true
+            out.push(card)
+        end if
+    end for
+    return out
+end function
