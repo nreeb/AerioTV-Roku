@@ -1,4 +1,16 @@
 sub main()
+    ' Every address is tried at once; the most preferred one that answers wins.
+    if msProbeWinner(["pending", "ok"]) <> -1 then stop
+    if msProbeWinner(["failed", "ok", "pending"]) <> 1 then stop
+    if msProbeWinner(["failed", "failed"]) <> -2 then stop
+    if msProbeWinner(["ok", "pending"]) <> 0 then stop
+    shared = {id: "s", owned: false, connections: [{uri: "http://s"}]}
+    own = {id: "o", owned: true, connections: [{uri: "http://o1"}, {uri: "http://o2"}]}
+    order = msProbeOrder([shared, own], "")
+    if order.count() <> 3 or order[0].uri <> "http://o1" or order[2].uri <> "http://s" then stop
+    order = msProbeOrder([shared, own], "s")
+    if order[0].uri <> "http://s" then stop
+    if msProbeOrder([own, own, own], "", 4).count() <> 4 then stop
     if msCleanTitle("EN - The Thing (1982) [4K]") <> "thething" then stop
     if not msSameTitle({tmdbId: "", title: "Up", year: 2009}, {tmdbId: "1", title: "UP (2009)", year: 2009}) then stop
     if msSameTitle({tmdbId: "", title: "The Thing", year: 1982}, {tmdbId: "", title: "The Thing", year: 2011}) then stop

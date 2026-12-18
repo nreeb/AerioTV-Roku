@@ -135,18 +135,25 @@ end function
 
 ' ---- Playlist (Dispatcharr) ----
 
-function playlistCards(kind as string, query as string) as object
+function playlistCards(kind as string, query as string, pageSize = 20 as integer, page = 1 as integer) as object
     source = m.top.playlist
     if source = invalid or msText(source.baseUrl) = "" or query = "" then return []
-    if source.xtream = true then return xtreamIndexSearch(kind, query)
+    if source.xtream = true
+        if page > 1 then return []
+        return xtreamIndexSearch(kind, query)
+    end if
     m.base = normalizeBaseUrl(source.baseUrl)
     m.key = source.apiKey
     m.clock = CreateObject("roTimespan")
     m.clock.mark()
     m.deadlineMs = 20000
     m.timeout = 5000
-    m.maxResponseBytes = 1048576
-    return dispatcharrCards(kind, "page_size=20&page=1&search=" + msEncode(left(query, 120)))
+    if pageSize > 20 then m.timeout = 10000
+    m.maxResponseBytes = 4194304
+    m.more = false
+    cards = dispatcharrCards(kind, "page_size=" + pageSize.toStr() + "&page=" + page.toStr() + "&search=" + msEncode(left(query, 120)))
+    if cards.count() = 0 and msText(m.failure) <> "" then print "AerioTV media: playlist search '"; query; "' failed: "; m.failure
+    return cards
 end function
 
 function dispatcharrCards(kind as string, parameters as string) as object
@@ -202,27 +209,61 @@ end function
 function opPlexServers(wanted = "" as string) as object
     response = msHttp("GET", "https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", plexHeaders(m.store.plexToken))
     if response.status < 200 or response.status > 299 then return {ok: false, message: "Plex could not be reached."}
-    servers = msPlexServers(response.data)
-    ordered = []
-    for each server in servers
-        if server.id = wanted then ordered.push(server)
+    ordered = msProbeOrder(msPlexServers(response.data), wanted)
+    picked = probeAll(ordered, 6000)
+    if picked < 0 then return {ok: false, message: "No Plex server answered."}
+    server = ordered[picked].server
+    m.store = msStoreWrite({serverId: server.id, serverName: server.name, serverUri: ordered[picked].uri, serverToken: server.token})
+    return {ok: true, name: server.name}
+end function
+
+' Tries every address at once, so a shared server that never answers costs no extra time.
+' Returns the most preferred address that answered, or -1.
+function probeAll(ordered as object, timeoutMs as integer) as integer
+    port = CreateObject("roMessagePort")
+    states = []
+    transfers = {}
+    for i = 0 to ordered.count() - 1
+        transfer = CreateObject("roUrlTransfer")
+        transfer.setMessagePort(port)
+        transfer.setUrl(ordered[i].uri + "/")
+        if lcase(left(ordered[i].uri, 8)) = "https://"
+            transfer.setCertificatesFile("common:/certs/ca-bundle.crt")
+            transfer.initClientCertificates()
+        end if
+        transfer.setHeaders(plexHeaders(ordered[i].server.token))
+        if transfer.asyncGetToString()
+            states.push("pending")
+            transfers[transfer.getIdentity().toStr()] = {index: i, transfer: transfer}
+        else
+            states.push("failed")
+        end if
     end for
-    for each server in servers
-        if server.owned and server.id <> wanted then ordered.push(server)
-    end for
-    for each server in servers
-        if not server.owned and server.id <> wanted then ordered.push(server)
-    end for
-    for each server in ordered
-        for each connection in server.connections
-            probe = msHttp("GET", connection.uri + "/", plexHeaders(server.token), "", 4000)
-            if probe.status >= 200 and probe.status <= 299
-                m.store = msStoreWrite({serverId: server.id, serverName: server.name, serverUri: connection.uri, serverToken: server.token})
-                return {ok: true, name: server.name}
+    clock = CreateObject("roTimespan")
+    clock.mark()
+    winner = msProbeWinner(states)
+    while winner = -1 and clock.totalMilliseconds() < timeoutMs and not m.top.cancelRequested
+        event = wait(200, port)
+        if type(event) = "roUrlEvent" and event.getInt() = 1
+            entry = transfers[event.getSourceIdentity().toStr()]
+            if entry <> invalid
+                code = event.getResponseCode()
+                if code >= 200 and code <= 299 then states[entry.index] = "ok" else states[entry.index] = "failed"
             end if
+        end if
+        winner = msProbeWinner(states)
+    end while
+    ' At the time limit, any address that answered beats waiting on a better one.
+    if winner < 0
+        winner = -1
+        for i = 0 to states.count() - 1
+            if winner < 0 and states[i] = "ok" then winner = i
         end for
+    end if
+    for each id in transfers
+        transfers[id].transfer.asyncCancel()
     end for
-    return {ok: false, message: "No Plex server answered."}
+    return winner
 end function
 
 ' Reads this profile's own Dispatcharr data and takes the Plex account another device left there.
@@ -292,6 +333,11 @@ end function
 
 sub publishRows(rows as object)
     if not m.top.cancelRequested then m.top.partial = {rows: rows, token: m.top.request.token}
+end sub
+
+' A grid that is still filling in, such as a holiday collection.
+sub publishCards(cards as object)
+    if not m.top.cancelRequested and cards.count() > 0 then m.top.partial = {cards: cards, token: m.top.request.token}
 end sub
 
 sub addRow(rows as object, title as string, cards as object)
@@ -522,6 +568,8 @@ end sub
 function opCollection(request as object) as object
     collection = msCollection(request.id)
     if collection = invalid then return {ok: false, cards: []}
+    clock = CreateObject("roTimespan")
+    clock.mark()
     mine = []
     for each section in msPlexSections(plexGet("/library/sections"))
         if section.kind = "movie"
@@ -532,12 +580,22 @@ function opCollection(request as object) as object
             end for
         end if
     end for
+    ' The library shows first; the playlist and request server fill in behind it.
+    publishCards(mergeCards([mine]))
+    print "AerioTV media: collection plex "; mine.count(); " in "; clock.totalMilliseconds(); " ms"
     playlist = []
     for each word in collection.search
-        for each card in playlistCards("movie", word)
-            if msCollectionMatches(collection, card.title) then playlist.push(card)
+        ' A big playlist can hold hundreds of titles for one word, so read a few full pages.
+        for page = 1 to 4
+            found = playlistCards("movie", word, 100, page)
+            for each card in found
+                if msCollectionMatches(collection, card.title) then playlist.push(card)
+            end for
+            if m.top.cancelRequested or not m.more then exit for
         end for
+        publishCards(mergeCards([mine, playlist]))
     end for
+    print "AerioTV media: collection playlist "; playlist.count(); " in "; clock.totalMilliseconds(); " ms"
     others = []
     if requestsOn()
         for each word in collection.keywords
@@ -551,10 +609,12 @@ function opCollection(request as object) as object
         end for
     end if
     cards = mergeCards([mine, playlist, others])
-    ' A tagged title may be on the playlist under a name with none of the words.
+    publishCards(cards)
+    ' A tagged title may be on the playlist under a name with none of the words. Each check is
+    ' its own search, so only the first few are worth the wait.
     count = 0
     for each card in cards
-        if m.top.cancelRequested or count >= 40 then exit for
+        if m.top.cancelRequested or count >= 12 then exit for
         if card.playlistId = "" and card.ratingKey = "" and card.status <> 5
             hit = playlistMatch(card)
             count++
@@ -708,20 +768,32 @@ function opReady() as object
 end function
 
 ' One list: the media server's, then the playlist's, then what can be requested.
+' Same rule as msSameTitle, but indexed: a collection can hold hundreds of cards, and comparing
+' every pair (each cleaning both names) would stall the device.
 function mergeCards(groups as object) as object
     out = []
+    byId = {}
+    byName = {}
     for each group in groups
         for each card in group
             hit = invalid
-            for each existing in out
-                if existing.kind = card.kind and msSameTitle(existing, card)
-                    hit = existing
-                    exit for
-                end if
-            end for
+            id = msText(card.tmdbId)
+            if id <> "" then hit = byId[card.kind + "|" + id]
+            ' Cleaned once per card, since a filling grid is merged again at every step.
+            if card.mergeName = invalid then card.mergeName = card.kind + "|" + msCleanTitle(msText(card.title)) + "|" + msNumber(card.year).toStr()
+            name = card.mergeName
+            if hit = invalid and byName[name] <> invalid
+                for each existing in byName[name]
+                    if hit = invalid and (id = "" or msText(existing.tmdbId) = "") then hit = existing
+                end for
+            end if
             if hit = invalid
                 out.push(card)
+                if id <> "" then byId[card.kind + "|" + id] = card
+                if byName[name] = invalid then byName[name] = []
+                byName[name].push(card)
             else
+                if msText(hit.tmdbId) = "" and id <> "" then byId[card.kind + "|" + id] = hit
                 for each name in ["playlistId", "ratingKey", "tmdbId", "poster", "overview"]
                     if msText(hit[name]) = "" then hit[name] = card[name]
                 end for
