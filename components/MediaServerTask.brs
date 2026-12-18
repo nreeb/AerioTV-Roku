@@ -354,6 +354,8 @@ sub addRow(rows as object, title as string, cards as object)
     publishRows(rows)
 end sub
 
+' For You, in the other AerioTV apps' order: Continue Watching, Ready to Watch, Recommended for
+' You, Trending, Popular, Upcoming, New in Your Library, Watchlist, then My Requests.
 function opHome(request as object) as object
     kind = request.kind
     rows = []
@@ -364,85 +366,178 @@ function opHome(request as object) as object
     for each card in plexCards("/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=40&includeGuids=1")
         if card.kind = kind then onDeck.push(card)
     end for
+    ' Plex's partly watched titles and the playlist's, one from each in turn.
+    playlistGoing = []
+    for each card in playlistProgressCards(request)
+        ' A title partly watched on both is shown once, as Plex's.
+        if msMatch(onDeck, card) = invalid then playlistGoing.push(card)
+    end for
+    continuing = msInterleave(onDeck, playlistGoing, 12, {})
     arrived = ""
     if requestsOn() then arrived = opReady().message
     ready = []
     for each entry in msArray(msMap(m.store.board).ready)
         if entry.kind = kind then ready.push(storedCard(entry))
     end for
+    addRow(rows, "Continue Watching", continuing)
     addRow(rows, "Ready to Watch", ready)
-    addRow(rows, "Continue Watching", onDeck)
-    addRow(rows, "Watchlist", watchlistRow(request))
-    recent = []
-    for each section in sections
-        if section.kind = plexType then recent.append(plexCards("/library/sections/" + section.id + "/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30&includeGuids=1"))
+    watchlist = watchlistRow(request)
+    label = "Movies"
+    popular = "movies"
+    path = "/movie/"
+    if kind = "series"
+        label = "TV Shows"
+        popular = "tv"
+        path = "/tv/"
+    end if
+    ' Recommended: titles already in the library like what was watched or saved, in turn with
+    ' the request server's suggestions.
+    seeds = []
+    for each card in onDeck
+        if seeds.count() < 3 then seeds.push(card)
     end for
-    if requestsOn()
-        mine = []
-        me = seerr("GET", "/auth/me")
-        id = msText(msMap(me.data).id)
-        if id <> ""
-            response = seerr("GET", "/request?take=20&sort=added&requestedBy=" + id)
-            for each entry in msArray(msMap(response.data).results)
-                media = msMap(entry.media)
-                wanted = "movie"
-                if msText(entry.type) = "tv" then wanted = "series"
-                if wanted = kind and msText(media.tmdbId) <> ""
-                    path = "/movie/"
-                    forced = "movie"
-                    if wanted = "series"
-                        path = "/tv/"
-                        forced = "tv"
-                    end if
-                    detail = seerr("GET", path + msText(media.tmdbId))
-                    card = msSeerrCard(detail.data, forced)
-                    if card <> invalid then mine.push(card)
-                end if
-                if mine.count() >= 10 then exit for
+    for each card in watchlist
+        if seeds.count() < 5 and card.ratingKey <> "" then seeds.push(card)
+    end for
+    taken = {}
+    for each card in continuing
+        taken[card.key] = true
+    end for
+    library = []
+    for each seed in seeds
+        if seed.ratingKey <> "" and library.count() < 20
+            for each card in plexCards("/library/metadata/" + seed.ratingKey + "/similar?count=10&includeGuids=1")
+                if card.kind = kind then library.push(card)
             end for
         end if
-        addRow(rows, "My Requests", mine)
-        label = "Movies"
-        popular = "movies"
-        if kind = "series"
-            label = "TV Shows"
-            popular = "tv"
-        end if
-        ' Recommended from what was last watched.
-        suggestions = []
+    end for
+    suggestions = []
+    if requestsOn()
         seen = {}
-        seeds = 0
-        for each card in onDeck
-            seed = card.tmdbId
-            if seed = ""
-                found = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "?includeGuids=1"))
-                if found.count() > 0 then seed = found[0].tmdbId
+        asked = 0
+        for each seed in seeds
+            tmdbId = seed.tmdbId
+            if tmdbId = "" and seed.ratingKey <> ""
+                found = msPlexItems(plexGet("/library/metadata/" + seed.ratingKey + "?includeGuids=1"))
+                if found.count() > 0 then tmdbId = found[0].tmdbId
             end if
-            if seed <> ""
-                path = "/movie/"
-                if kind = "series" then path = "/tv/"
-                for each suggestion in seerrCards(path + seed + "/recommendations", kind)
+            if tmdbId <> "" and asked < 3
+                asked++
+                for each suggestion in seerrCards(path + tmdbId + "/recommendations", kind)
                     if seen[suggestion.key] = invalid and suggestions.count() < 30
                         seen[suggestion.key] = true
                         suggestions.push(suggestion)
                     end if
                 end for
-                seeds++
             end if
-            if seeds >= 3 then exit for
         end for
-        addRow(rows, "Recommended for You", suggestions)
+    end if
+    addRow(rows, "Recommended for You", msInterleave(library, suggestions, 20, taken))
+    if requestsOn()
         addRow(rows, "Trending " + label, seerrCards("/discover/trending?page=1", kind))
         addRow(rows, "Popular " + label, seerrCards("/discover/" + popular + "?page=1", kind))
         addRow(rows, "Upcoming " + label, seerrCards("/discover/" + popular + "/upcoming?page=1", kind))
     end if
+    recent = newInLibrary(sections, plexType)
     addRow(rows, "New in Your Library", recent)
+    addRow(rows, "Watchlist", watchlist)
+    if requestsOn() then addRow(rows, "My Requests", myRequests(kind))
     markPlex(rows, plexType)
     m.matchCache = msMap(request.matchCache)
     markPlaylist(rows)
     keepHeldWatch(rows)
+    ' Marks above may have replaced New's badges.
+    for each card in recent
+        card.badge = card.newTag
+    end for
+    publishRows(rows)
     ' Collections, studios and networks live in Browse, so For You is titles only.
     return {ok: true, rows: rows, message: arrived, matchCache: m.matchCache}
+end function
+
+' What Plex added in the last 30 days, newest first, up to 20, each tagged New, New Season or
+' New Episodes.
+function newInLibrary(sections as object, plexType as string) as object
+    since = CreateObject("roDateTime").asSeconds() - 30 * 86400
+    items = []
+    for each section in sections
+        if section.kind = plexType then items.append(msPlexItems(plexGet("/library/sections/" + section.id + "/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=40&includeGuids=1")))
+    end for
+    items.sortBy("addedAt", "r")
+    out = []
+    seen = {}
+    for each item in items
+        if item.addedAt >= since and out.count() < 20
+            card = msPlexCard(item, serverRef())
+            card.subtitle = ""
+            if seen[card.key] = invalid
+                seen[card.key] = true
+                card.newTag = msNewTag(item.plexType)
+                card.badge = card.newTag
+                out.push(card)
+            end if
+        end if
+    end for
+    return out
+end function
+
+' This profile's requests of this kind, each with a note on how it stands.
+function myRequests(kind as string) as object
+    mine = []
+    me = seerr("GET", "/auth/me")
+    id = msText(msMap(me.data).id)
+    if id = "" then return mine
+    response = seerr("GET", "/request?take=20&sort=added&requestedBy=" + id)
+    for each entry in msArray(msMap(response.data).results)
+        media = msMap(entry.media)
+        wanted = "movie"
+        if msText(entry.type) = "tv" then wanted = "series"
+        if wanted = kind and msText(media.tmdbId) <> ""
+            path = "/movie/"
+            forced = "movie"
+            if wanted = "series"
+                path = "/tv/"
+                forced = "tv"
+            end if
+            detail = seerr("GET", path + msText(media.tmdbId))
+            card = msSeerrCard(detail.data, forced)
+            if card <> invalid
+                card.minutesLeft = downloadMinutesLeft(detail.data)
+                card.subtitle = msRequestNote(msNumber(entry.status), card)
+                mine.push(card)
+            end if
+        end if
+        if mine.count() >= 10 then exit for
+    end for
+    return mine
+end function
+
+' The playlist's titles in progress on this Roku, with their posters from the playlist.
+function playlistProgressCards(request as object) as object
+    cards = msPlaylistProgressCards(request.progress, request.kind)
+    source = m.top.playlist
+    if cards.count() = 0 or source = invalid or msText(source.baseUrl) = "" or source.xtream = true then return cards
+    m.base = normalizeBaseUrl(source.baseUrl)
+    m.key = source.apiKey
+    m.timeout = 5000
+    m.deadlineMs = invalid
+    m.maxResponseBytes = 1048576
+    path = "movies"
+    if request.kind = "series" then path = "series"
+    for each card in cards
+        if m.top.cancelRequested then exit for
+        data = requestJson(m.base + "/api/vod/" + path + "/" + card.playlistId + "/")
+        found = []
+        if type(data) = "roAssociativeArray" then found = playlistCardsFrom(request.kind, {results: [data]})
+        if found.count() > 0
+            card.poster = found[0].poster
+            card.year = found[0].year
+            card.tmdbId = found[0].tmdbId
+            card.overview = found[0].overview
+            card.rating = found[0].rating
+        end if
+    end for
+    return cards
 end function
 
 ' The request server can lag behind Plex, so its titles are checked against the library itself.

@@ -179,12 +179,12 @@ end function
 function msStatusCard(card as object) as dynamic
     status = msNumber(card.status)
     if msText(card.ratingKey) <> "" and status <> 3 then return invalid
-    if status = 3 and card.downloading = true
+    if status = 3 and msTrue(card.downloading)
         note = ""
         if msNumber(card.percent) >= 0 then note = msNumber(card.percent).toStr() + "%"
         if msNumber(card.minutesLeft) > 0
             if note <> "" then note = note + ", "
-            note = note + "about " + msRuntimeText(msNumber(card.minutesLeft)) + " left"
+            note = note + "about " + msEtaText(msNumber(card.minutesLeft)) + " left"
         end if
         return {title: "Downloading to Plex", note: note, percent: msNumber(card.percent)}
     end if
@@ -244,4 +244,10 @@ function msEpisodeSeasons(episodes as object) as object
     end for
     out.sort()
     return out
+end function
+
+' Time left on a download: "12 min" under an hour, else "1h 15m".
+function msEtaText(minutes as integer) as string
+    if minutes < 60 then return minutes.toStr() + " min"
+    return msRuntimeText(minutes)
 end function
