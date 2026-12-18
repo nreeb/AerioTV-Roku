@@ -11,6 +11,7 @@ sub runMediaRequest()
     if m.store.clientId = "" then m.store = msStoreWrite({clientId: CreateObject("roDeviceInfo").getRandomUUID()})
     op = request.op
     result = {ok: false, op: op}
+    if op = "adopt" then result = opAdoptAccount(request)
     if op = "pinCreate" then result = opPinCreate()
     if op = "pinCheck" then result = opPinCheck(request)
     if op = "plexServers" then result = opPlexServers()
@@ -190,16 +191,19 @@ function opPinCheck(request as object) as object
 end function
 
 ' Saves the first server that answers, preferring one the account owns. A named one wins.
-function opPlexServers() as object
+function opPlexServers(wanted = "" as string) as object
     response = msHttp("GET", "https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", plexHeaders(m.store.plexToken))
     if response.status < 200 or response.status > 299 then return {ok: false, message: "Plex could not be reached."}
     servers = msPlexServers(response.data)
     ordered = []
     for each server in servers
-        if server.owned then ordered.push(server)
+        if server.id = wanted then ordered.push(server)
     end for
     for each server in servers
-        if not server.owned then ordered.push(server)
+        if server.owned and server.id <> wanted then ordered.push(server)
+    end for
+    for each server in servers
+        if not server.owned and server.id <> wanted then ordered.push(server)
     end for
     for each server in ordered
         for each connection in server.connections
@@ -211,6 +215,37 @@ function opPlexServers() as object
         end for
     end for
     return {ok: false, message: "No Plex server answered."}
+end function
+
+' Reads this profile's own Dispatcharr data and takes the Plex account another device left there.
+function opAdoptAccount(request as object) as object
+    headers = dispatcharrRequestHeaders(request.apiKey, request.authMode, request.userAgent)
+    base = request.baseUrl + "/api/accounts/users/me/"
+    me = msHttp("GET", base, headers)
+    key = dispatcharrSyncUserKey(msText(msMap(me.data).username))
+    if me.status <> 200 or key = "" then return {ok: false}
+    record = msHttp("GET", base + "app-data/" + key + "/", headers)
+    if record.status <> 200 then return {ok: false}
+    part = profilePlexAccount(record.data)
+    if part = invalid then return {ok: false}
+    ownAt = invalid
+    if msStoreSection() = msOwnSection() then ownAt = msNumber(m.store.accountAt)
+    if not profilePlexIsNews(part, ownAt) then return {ok: false}
+    if part.removed
+        msStoreDropOwnAccount()
+        return {ok: true}
+    end if
+    previous = msStoreSection()
+    before = m.store
+    m.store = msStoreOwnAccount({plexToken: part.token, plexUser: part.name, accountAt: part.changedAt})
+    servers = opPlexServers(part.serverId)
+    if not servers.ok
+        ' Left for the next time, so it is not marked as taken without a server.
+        if previous = msOwnSection() then msStoreOwnAccount(before) else msStoreDropOwnAccount()
+        return {ok: false}
+    end if
+    if part.seerrUrl <> "" then opSeerrSignIn({address: part.seerrUrl})
+    return {ok: true}
 end function
 
 function opSeerrSignIn(request as object) as object

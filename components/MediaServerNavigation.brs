@@ -6,8 +6,22 @@ function mediaHubAllowed() as boolean
     return role = "admin" or role = "user"
 end function
 
+' A profile became active: use its account, and take one another device left for it. Only with
+' Dispatcharr Sync switched on for this Roku.
+sub adoptProfileSignIn()
+    msStoreOwner(textValue(m.accountIdentity))
+    if m.accountIdentity = "" or m.apiKey = "" or not mediaHubAllowed() then return
+    connection = connectionStoreEntry(m.connectionStore, m.selectedConnectionId)
+    if connection = invalid or connection.provider <> "dispatcharr" then return
+    if not loadDispatcharrSyncSettings(m.registry).enabled then return
+    m.adoptTask = CreateObject("roSGNode", "MediaServerTask")
+    m.adoptTask.request = {op: "adopt", baseUrl: normalizeBaseUrl(m.baseUrl), apiKey: m.apiKey, authMode: textValue(m.global.authHeaderMode), userAgent: textValue(m.global.httpUserAgent)}
+    m.adoptTask.control = "RUN"
+end sub
+
 function openMediaHub(kind as string, open as string) as boolean
     if userProfileGateClosed() or not mediaHubAllowed() then return false
+    msStoreOwner(textValue(m.accountIdentity))
     if open <> "settings" and (m.mediaBypass = true or not msConfigured()) then return false
     stopPlayback()
     m.guide.active = false

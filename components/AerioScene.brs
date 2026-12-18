@@ -995,6 +995,7 @@ sub completeConnection(result as dynamic)
     applyVerifiedHeaderMode(textValue(result.authModeUsed))
     print "[profile-connected] selected="; connection.profileId; " task="; textValue(result.profileId); " channels="; result.channels.count()
     m.accountIdentity = connectionPreferenceIdentity(connection, result.accountId)
+    adoptProfileSignIn()
     recordDiagnostic("connect", 0, "Authorized lineup ready", m.connectionElapsed.totalMilliseconds())
     m.global.cacheEpoch = CreateObject("roDeviceInfo").getRandomUUID()
     ' ensureConnectedUserProfile already reconciled the proven legacy owner in

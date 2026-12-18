@@ -120,7 +120,7 @@ for (const name of requested) {
 }
 for (const name of requested.length ? requested : suites) {
   const suite = name === 'ColdLivePlayback' ? 'PlayerLifecycle' : name;
-  const result = spawnSync(process.execPath, [
+  const args = [
     'node_modules/brs/bin/cli.js', '--root', 'tests/unit-root',
     'source/DispatcharrModel.brs', 'source/GuideModel.brs', 'source/GuideRecordingMarks.brs', ...(suite === 'MemoryCleanup' ? [] : ['source/SceneUi.brs']), 'source/TaskSupport.brs',
     'components/VodDeepLinkNavigation.brs', 'components/ColdPlayback.brs',
@@ -321,10 +321,14 @@ for (const name of requested.length ? requested : suites) {
     ...(suite === 'XtreamGuideOverride' ? ['components/ConnectionNavigation.brs', 'components/GuideCache.brs', 'source/ConnectionStoreModel.brs', 'source/XtreamModel.brs', 'source/XtreamArchiveModel.brs'] : []),
     ...(suite === 'MappingTask' ? ['components/MappingTask.brs'] : []),
     ...(suite === 'MappingDetailModel' ? ['components/MappingDetailFetch.brs'] : []),
-    ...(suite === 'MediaServerModel' ? ['source/MediaServerModel.brs', 'source/MediaServerLists.brs'] : []),
+    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerModel.brs', 'source/MediaServerLists.brs'] : []),
     `tests/${suite}.test.brs`,
     ...(suite === 'PlayerLifecycle' ? [`tests/entries/${name}.brs`] : []),
-  ], { encoding: 'utf8' });
+  ];
+  // Screens that switch profiles call into the media server file, which most suites do not load.
+  if (args.some((file) => /(AerioScene|ConnectionNavigation|ProfileSwitchNavigation)\.brs$/.test(file) && file.startsWith('components/'))
+      && !args.includes('components/MediaServerNavigation.brs')) args.push('tests/support/AdoptProfileSignIn.brs');
+  const result = spawnSync(process.execPath, args, { encoding: 'utf8' });
   process.stdout.write(result.stdout ?? '');
   process.stderr.write(result.stderr ?? '');
   if (result.error) throw result.error;
