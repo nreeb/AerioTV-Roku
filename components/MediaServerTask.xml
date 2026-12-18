@@ -28,5 +28,6 @@
   <script type="text/brightscript" uri="pkg:/source/XtreamModel.brs" />
   <script type="text/brightscript" uri="MediaXtreamIndex.brs" />
   <script type="text/brightscript" uri="MediaServerArtFetch.brs" />
+  <script type="text/brightscript" uri="MediaPlaylistBatch.brs" />
   <script type="text/brightscript" uri="MediaServerTask.brs" />
 </component>

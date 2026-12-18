@@ -152,7 +152,7 @@ function playlistCards(kind as string, query as string, pageSize = 20 as integer
     m.maxResponseBytes = 4194304
     m.more = false
     cards = dispatcharrCards(kind, "page_size=" + pageSize.toStr() + "&page=" + page.toStr() + "&search=" + msEncode(left(query, 120)))
-    if cards.count() = 0 and msText(m.failure) <> "" then print "AerioTV media: playlist search '"; query; "' failed: "; m.failure
+    if cards.count() = 0 and msText(m.failure) <> "" and not m.top.cancelRequested then print "AerioTV media: playlist search '"; query; "' failed: "; m.failure
     return cards
 end function
 
@@ -162,6 +162,11 @@ function dispatcharrCards(kind as string, parameters as string) as object
     data = requestJson(m.base + "/api/vod/" + path + "/?" + parameters)
     if type(data) <> "roAssociativeArray" then return []
     m.more = msText(data.next) <> ""
+    return playlistCardsFrom(kind, data)
+end function
+
+function playlistCardsFrom(kind as string, data as dynamic) as object
+    if type(data) <> "roAssociativeArray" then return []
     out = []
     for each raw in msArray(data.results)
         tmdbId = msText(raw.tmdb_id)
@@ -482,28 +487,49 @@ end sub
 sub markPlaylist(rows as object)
     source = m.top.playlist
     if source = invalid or msText(source.baseUrl) = "" then return
-    checked = {}
-    count = 0
+    clock = CreateObject("roTimespan")
+    clock.mark()
+    ' Each distinct title once, top rows first, four searches at a time.
+    wanted = []
+    seen = {}
     for each row in rows
-        changed = false
         for each card in row.cards
-            if m.top.cancelRequested or count >= 120 then return
-            if card.playlistId = ""
-                if checked[card.key] = invalid
-                    hit = playlistMatch(card)
-                    checked[card.key] = ""
-                    if hit <> invalid then checked[card.key] = hit.playlistId
-                    count++
-                end if
-                if checked[card.key] <> ""
-                    card.playlistId = checked[card.key]
-                    card.badge = msBadge(card)
-                    changed = true
-                end if
+            if card.playlistId = "" and seen[card.key] = invalid and wanted.count() < 120
+                seen[card.key] = true
+                wanted.push(card)
             end if
         end for
-        if changed then publishRows(rows)
     end for
+    found = {}
+    matched = 0
+    for start = 0 to wanted.count() - 1 step 4
+        if m.top.cancelRequested then return
+        batch = []
+        for i = start to start + 3
+            if i < wanted.count() then batch.push(wanted[i])
+        end for
+        hits = playlistMatchBatch(batch)
+        changed = false
+        for i = 0 to batch.count() - 1
+            if hits[i] <> invalid
+                found[batch[i].key] = hits[i].playlistId
+                matched++
+                changed = true
+            end if
+        end for
+        if changed
+            for each row in rows
+                for each card in row.cards
+                    if card.playlistId = "" and found[card.key] <> invalid
+                        card.playlistId = found[card.key]
+                        card.badge = msBadge(card)
+                    end if
+                end for
+            end for
+            publishRows(rows)
+        end if
+    end for
+    print "AerioTV media: for you playlist "; matched; " of "; wanted.count(); " in "; clock.totalMilliseconds(); " ms"
 end sub
 
 ' ---- Search and Library ----
@@ -621,18 +647,24 @@ function opCollection(request as object) as object
     publishCards(cards)
     print "AerioTV media: collection requestable "; others.count(); ", shown "; cards.count(); " in "; clock.totalMilliseconds(); " ms"
     ' A tagged title may be on the playlist under a name with none of the words. Each check is
-    ' its own search, so only the first few are worth the wait.
-    count = 0
+    ' its own search, so only the first few are worth the wait, four at a time.
+    wanted = []
     for each card in cards
-        if m.top.cancelRequested or count >= 12 then exit for
-        if card.playlistId = "" and card.ratingKey = "" and card.status <> 5
-            hit = playlistMatch(card)
-            count++
-            if hit <> invalid
-                card.playlistId = hit.playlistId
-                card.badge = msBadge(card)
+        if wanted.count() < 12 and card.playlistId = "" and card.ratingKey = "" and card.status <> 5 then wanted.push(card)
+    end for
+    for start = 0 to wanted.count() - 1 step 4
+        if m.top.cancelRequested then exit for
+        batch = []
+        for i = start to start + 3
+            if i < wanted.count() then batch.push(wanted[i])
+        end for
+        hits = playlistMatchBatch(batch)
+        for i = 0 to batch.count() - 1
+            if hits[i] <> invalid
+                batch[i].playlistId = hits[i].playlistId
+                batch[i].badge = msBadge(batch[i])
             end if
-        end if
+        end for
     end for
     print "AerioTV media: collection done in "; clock.totalMilliseconds(); " ms"
     return {ok: true, cards: cards}
