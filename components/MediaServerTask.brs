@@ -26,6 +26,7 @@ sub runMediaRequest()
     if op = "title" then result = opTitle(request)
     if op = "request" then result = opRequestTitle(request)
     if op = "item" then result = opItem(request)
+    if op = "plexWatch" then result = opPlexWatch(request)
     if op = "timeline" then result = opTimeline(request)
     result.op = op
     if request.token <> invalid then result.token = request.token
@@ -49,8 +50,8 @@ function msHttp(method as string, url as string, headers as object, body = "" as
     transfer.retainBodyOnError(true)
     transfer.enableEncodings(true)
     started = false
-    if method = "POST"
-        transfer.setRequest("POST")
+    if method = "POST" or method = "PUT"
+        transfer.setRequest(method)
         started = transfer.asyncPostFromString(body)
     else
         started = transfer.asyncGetToString()
@@ -364,6 +365,7 @@ function opHome(request as object) as object
     addRow(rows, "New in Your Library", recent)
     markPlex(rows, plexType)
     markPlaylist(rows)
+    keepHeldWatch(rows)
     if kind = "movie"
         collections = []
         for each collection in msCollections(CreateObject("roDateTime").getMonth())
@@ -566,6 +568,15 @@ function watchlistRow(request as object) as object
     for each entry in m.store.watchlist
         if entry.kind = request.kind then cards.push(storedCard(entry))
     end for
+    for each wanted in plexWatchlist()
+        if wanted.kind = request.kind and cards.count() < 30
+            card = msCard({kind: wanted.kind, title: wanted.title, year: wanted.year, tmdbId: wanted.tmdbId, poster: wanted.poster, plexWatch: wanted.discoverKey})
+            if msWatchIndex(cards, card) < 0
+                card.badge = msBadge(card)
+                cards.push(card)
+            end if
+        end if
+    end for
     for each saved in msArray(request.saved)
         if saved.kind = request.kind and cards.count() < 30
             card = msCard({kind: saved.kind, title: saved.title, playlistId: saved.id, badge: "In Playlist"})
@@ -581,6 +592,56 @@ function watchlistRow(request as object) as object
         end if
     end for
     return cards
+end function
+
+' ---- Plex watchlist ----
+
+function plexWatchHeaders() as object
+    return plexHeaders(m.store.plexToken)
+end function
+
+' The account's Plex watchlist; empty when signed out or Plex cannot be reached.
+function plexWatchlist() as object
+    if m.store.plexToken = "" then return []
+    response = msHttp("GET", "https://discover.provider.plex.tv/library/sections/watchlist/all?includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=200", plexWatchHeaders())
+    if response.status < 200 or response.status > 299 then return []
+    return msPlexWatchItems(response.data)
+end function
+
+' A title that came from the Plex watchlist stays only when the library or playlist holds it, so
+' every card in the row can be played. The marks were added by the passes before this one.
+sub keepHeldWatch(rows as object)
+    for i = rows.count() - 1 to 0 step -1
+        if rows[i].title = "Watchlist"
+            kept = []
+            for each card in rows[i].cards
+                if msText(card.plexWatch) = "" or msText(card.ratingKey) <> "" or msText(card.playlistId) <> "" then kept.push(card)
+            end for
+            rows[i].cards = kept
+            if kept.count() = 0 then rows.delete(i)
+        end if
+    end for
+    publishRows(rows)
+end sub
+
+' Adds or removes one title on the Plex watchlist. The key is the catalog id when the card came
+' from that list; otherwise the catalog is searched for the title.
+function opPlexWatch(request as object) as object
+    failed = {ok: false, message: ""}
+    if m.store.plexToken = "" then return failed
+    key = msText(request.key)
+    if key = "" and request.on = true
+        response = msHttp("GET", "https://discover.provider.plex.tv/library/search?query=" + msEncode(left(msText(request.title), 120)) + "&limit=12&searchTypes=movies,tv&includeGuids=1", plexWatchHeaders())
+        if response.status >= 200 and response.status <= 299
+            hit = msPlexWatchPick(msPlexWatchItems(response.data), request)
+            if hit <> invalid then key = hit.discoverKey
+        end if
+    end if
+    if key = "" then return failed
+    action = "removeFromWatchlist"
+    if request.on = true then action = "addToWatchlist"
+    response = msHttp("PUT", "https://discover.provider.plex.tv/actions/" + action + "?ratingKey=" + msEncode(key), plexWatchHeaders())
+    return {ok: response.status >= 200 and response.status <= 299, message: ""}
 end function
 
 ' Compares my requests with what was waiting last time.

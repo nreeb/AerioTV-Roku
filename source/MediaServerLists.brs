@@ -61,6 +61,61 @@ function msWatchToggle(list as object, card as object) as object
     return out
 end function
 
+' ---- Plex watchlist ----
+
+' Every title the Plex catalog answered with, wherever the answer nests it.
+sub msCollectMetadata(node as dynamic, out as object, depth as integer)
+    if depth > 6 then return
+    if type(node) = "roAssociativeArray"
+        for each name in node
+            value = node[name]
+            if lcase(name) = "metadata" and type(value) = "roArray"
+                for each raw in value
+                    out.push(raw)
+                end for
+            else
+                msCollectMetadata(value, out, depth + 1)
+            end if
+        end for
+    else if type(node) = "roArray"
+        for each child in node
+            msCollectMetadata(child, out, depth + 1)
+        end for
+    end if
+end sub
+
+' Movies and shows from the account's watchlist or a catalog search. discoverKey is the id Plex's
+' catalog uses for the title, which is what adding and removing take.
+function msPlexWatchItems(body as dynamic) as object
+    raws = []
+    msCollectMetadata(body, raws, 0)
+    out = []
+    for each raw in raws
+        item = msMap(raw)
+        kind = ""
+        if msText(item.type) = "movie" then kind = "movie"
+        if msText(item.type) = "show" then kind = "series"
+        key = msText(item.ratingKey)
+        if key = ""
+            parts = msText(item.guid).split("/")
+            if parts.count() > 1 then key = parts[parts.count() - 1]
+        end if
+        if kind <> "" and key <> "" and msText(item.title) <> ""
+            out.push({discoverKey: key, kind: kind, title: msText(item.title), year: msNumber(item.year), tmdbId: msPlexTmdbId(item), poster: msText(item.thumb)})
+        end if
+    end for
+    return out
+end function
+
+' The catalog entry that is the same title as the card, or invalid.
+function msPlexWatchPick(results as object, card as object) as dynamic
+    same = []
+    for each result in results
+        if result.kind = card.kind then same.push(result)
+    end for
+    return msMatch(same, card)
+end function
+
 ' ---- Ready to Watch ----
 
 function msKeySet(keys as dynamic) as object
