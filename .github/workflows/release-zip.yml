@@ -1,0 +1,54 @@
+# Builds the sideload zip on every push to EnhancedMain and publishes it as a GitHub
+# release. Install it from the Roku's developer web installer (http://<roku-ip>).
+#
+# A sideload zip is unsigned, so this needs no repository secrets: only the built-in
+# GITHUB_TOKEN to create the release. Signed Beta/Store packages stay a local step
+# (see docs/NATIVE-DEVICE-WORKFLOW.md).
+name: Release Roku zip
+
+on:
+  push:
+    branches: [EnhancedMain]
+    paths-ignore: ['**.md', 'docs/**', '.github/ISSUE_TEMPLATE/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-roku-zip
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/EnhancedMain'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          major=$(sed -n 's/^major_version=//p' manifest)
+          minor=$(sed -n 's/^minor_version=//p' manifest)
+          build=$(sed -n 's/^build_version=//p' manifest)
+          test -n "$major" && test -n "$minor" && test -n "$build"
+          version="$major.$minor.$build-$GITHUB_RUN_NUMBER"
+          zip="AerioTV-Roku-Enhanced-$version.zip"
+          cp out/aeriotv-roku.zip "$zip"
+          gh release create "roku-v$version" "$zip" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "AerioTV Roku Enhanced $version" --generate-notes --latest
