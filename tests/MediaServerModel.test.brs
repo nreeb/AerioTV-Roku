@@ -29,6 +29,7 @@ sub main()
     if not msStallTick(watch, 32, true, true) then stop
     listTests()
     profilePlexTests()
+    promptTests()
     print "ALL TESTS PASSED"
 end sub
 
@@ -59,6 +60,12 @@ sub listTests()
     merge.sources[1].done = true
     msMergeStep(merge, all)
     if all.count() <> 3 or all[2].title <> "Cars" then stop
+end sub
+
+sub promptTests()
+    if not msPromptRule(true, false, false, true, false) then stop
+    if msPromptRule(false, false, false, true, false) or msPromptRule(true, true, false, true, false) then stop
+    if msPromptRule(true, false, true, true, false) or msPromptRule(true, false, false, false, false) or msPromptRule(true, false, false, true, true) then stop
 end sub
 
 sub profilePlexTests()

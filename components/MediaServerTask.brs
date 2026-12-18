@@ -226,6 +226,11 @@ function opAdoptAccount(request as object) as object
     if me.status <> 200 or key = "" then return {ok: false}
     record = msHttp("GET", base + "app-data/" + key + "/", headers)
     if record.status <> 200 then return {ok: false}
+    ' Only the main profile's data carries the household setup.
+    shared = msMap(msMap(msMap(msMap(record.data)["categories"])["mediaServers"])["data"])
+    if shared["plex"] <> invalid or shared["perProfile"] <> invalid
+        msHouseholdWrite({separate: msMap(shared["perProfile"])["on"] = true, main: msOwnSection()})
+    end if
     part = profilePlexAccount(record.data)
     if part = invalid then return {ok: false}
     ownAt = invalid

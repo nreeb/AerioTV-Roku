@@ -195,6 +195,10 @@ sub drawSubs()
     items = [{id: "foryou", label: "For You", enabled: true}, {id: "library", label: "Library", enabled: true}, {id: "search", label: search, enabled: true}]
     if m.top.config.xtream = true or msText(m.top.config.apiKey) <> "" then items.push({id: "playlist", label: "Playlist", enabled: true})
     items.push({id: "setup", label: "Setup", enabled: true})
+    if msAsksForPlex()
+        items.push({id: "signin", label: "Sign In to Plex", enabled: true})
+        items.push({id: "notnow", label: "Not Now", enabled: true})
+    end if
     m.subs.items = items
     m.subs.selected = m.sub
 end sub
@@ -398,7 +402,15 @@ end sub
 
 sub onSub()
     choice = m.subs.selection
-    if choice = "playlist"
+    if choice = "signin"
+        ' A sign-in of this profile's own, so the shared one stays as it is.
+        m.store = msStoreOwnAccount({pendingOwn: true})
+        showSettings()
+        onSetting("signin")
+    else if choice = "notnow"
+        msDismissPlexPrompt()
+        drawSubs()
+    else if choice = "playlist"
         m.top.playlistRequested = {kind: m.kind, id: "", query: ""}
     else if choice = "setup"
         showSettings()
@@ -783,6 +795,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
             closePage()
         else if m.view = "settings"
             m.pinClock.control = "stop"
+            msDropUnfinishedSignIn()
+            m.store = msStoreRead()
             if msConfigured() and m.top.config.open <> "settings" then showBrowse() else m.top.exitRequested = true
         else if not m.subs.active and not m.kinds.active
             m.subs.active = true
