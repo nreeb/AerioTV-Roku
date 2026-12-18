@@ -26,6 +26,14 @@ function msMap(value as dynamic) as object
     return {}
 end function
 
+' True only for a real boolean true. Synced values come from other apps, and comparing a string or
+' number with true would stop the channel with a type mismatch.
+function msTrue(value as dynamic) as boolean
+    kind = type(value)
+    if kind = "Boolean" or kind = "roBoolean" then return value
+    return false
+end function
+
 ' Seconds, the unit Video nodes use.
 function msSeconds(milliseconds as dynamic) as integer
     kind = type(milliseconds)

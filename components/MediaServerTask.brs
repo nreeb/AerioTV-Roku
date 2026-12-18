@@ -285,11 +285,11 @@ function opAdoptAccount(request as object) as object
     ' Only the main profile's data carries the household setup.
     shared = msMap(msMap(msMap(msMap(record.data)["categories"])["mediaServers"])["data"])
     if shared["plex"] <> invalid or shared["perProfile"] <> invalid
-        msHouseholdWrite({separate: msMap(shared["perProfile"])["on"] = true, main: msOwnSection()})
+        msHouseholdWrite({separate: msTrue(msMap(shared["perProfile"])["on"]), main: msOwnSection()})
     end if
     ' What setup needs to say "Your home uses Plex on ..." and to find the request server.
     plex = msMap(shared["plex"])
-    if plex.count() > 0 and plex["removed"] <> true then msHouseholdWrite({serverName: msText(plex["serverName"]), seerrUrl: msText(msMap(shared["seerr"])["url"])})
+    if plex.count() > 0 and not msTrue(plex["removed"]) then msHouseholdWrite({serverName: msText(plex["serverName"]), seerrUrl: msText(msMap(shared["seerr"])["url"])})
     part = profilePlexAccount(record.data)
     if part = invalid then return {ok: false}
     ownAt = invalid

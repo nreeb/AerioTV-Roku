@@ -141,6 +141,10 @@ sub profilePlexTests()
     if not profilePlexIsNews(part, invalid) or profilePlexIsNews(part, 5) or not profilePlexIsNews(part, 4) then stop
     gone = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {removed: true, changedAt: 9}}}}})
     if profilePlexIsNews(gone, invalid) or not profilePlexIsNews(gone, 5) then stop
+    ' Odd types from another app read as not removed, never as a type mismatch.
+    odd = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {removed: "true", token: "t", changedAt: 3}}}}})
+    if odd = invalid or odd.removed then stop
+    if msTrue("true") or msTrue(1) or msTrue(invalid) or not msTrue(true) then stop
 end sub
 
 sub setupTests()
