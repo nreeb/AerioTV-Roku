@@ -218,8 +218,6 @@ sub drawSubs()
     items = [{id: "foryou", label: "For You", enabled: true}, {id: "library", label: "Library", enabled: true}, {id: "browse", label: "Browse", enabled: true}]
     if season <> invalid then items.push({id: "season", label: season.label, enabled: true})
     items.push({id: "search", label: search, enabled: true})
-    if m.top.config.xtream = true or msText(m.top.config.apiKey) <> "" then items.push({id: "playlist", label: "Playlist", enabled: true})
-    items.push({id: "setup", label: "Setup", enabled: true})
     if msAsksForPlex()
         items.push({id: "signin", label: "Sign In to Plex", enabled: true})
         items.push({id: "notnow", label: "Not Now", enabled: true})
@@ -529,10 +527,6 @@ sub onSub()
     else if choice = "notnow"
         msDismissPlexPrompt()
         drawSubs()
-    else if choice = "playlist"
-        m.top.playlistRequested = {kind: m.kind, id: "", query: ""}
-    else if choice = "setup"
-        showSettings()
     else if choice = "season"
         season = seasonNow()
         if msSeasonPicked(m.listCard, m.query, season)
