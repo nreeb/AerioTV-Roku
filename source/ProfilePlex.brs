@@ -6,7 +6,7 @@ function profilePlexAccount(envelope as dynamic) as dynamic
     data = msMap(category["data"])
     part = msMap(data["plexAccount"])
     if part.count() = 0 then return invalid
-    removed = part["removed"] = true
+    removed = msTrue(part["removed"])
     token = msText(part["token"])
     if not removed and token = "" then return invalid
     return {removed: removed, token: token, name: msText(part["name"]), serverId: msText(part["serverId"]), changedAt: msNumber(part["changedAt"]), seerrUrl: msText(msMap(data["seerr"])["url"])}
