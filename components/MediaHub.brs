@@ -22,6 +22,8 @@ sub init()
     m.credit = m.top.findNode("credit")
     m.creditText = m.top.findNode("creditText")
     m.status.observeField("text", "updateCredit")
+    m.matchCache = {}
+    initLibraryHeader()
 end sub
 
 sub onActive()
@@ -50,6 +52,10 @@ sub onActive()
     m.newsClock.control = "start"
     m.saved = []
     m.saved.append(msArray(config.saved))
+    ' Playlist matches belong to one playlist.
+    if m.matchFor <> msText(config.baseUrl) then m.matchCache = {}
+    m.matchFor = msText(config.baseUrl)
+    m.plexIndex = {}
     startXtreamIndex()
     m.page.visible = false
     m.player.visible = false
@@ -169,6 +175,7 @@ sub onTaskResult(event as object)
         m.store = msStoreRead()
         kind = m.tasks.home.request.kind
         m.homeRows[kind] = result.rows
+        if type(result.matchCache) = "roAssociativeArray" then m.matchCache = result.matchCache
         noteDownloads(result.rows)
         if m.sub = "foryou" and kind = m.kind then drawRows()
         if msText(result.message) <> "" and m.store.notify then m.top.notice = result.message
@@ -176,6 +183,8 @@ sub onTaskResult(event as object)
         addArt(result.art)
     else if slot = "cats"
         onCategories(result)
+    else if slot = "pidx"
+        onPlexIndex(result)
     else if slot = "list"
         onList(result)
     else if slot = "title"
@@ -211,8 +220,9 @@ sub showBrowse()
 end sub
 
 sub drawSubs()
-    ' The holiday in season, one press away. While it is the pick its pill is lit and clears it,
-    ' and Library's own bar keeps Search from offering a second way to clear the same thing.
+    ' The same view row as the other AerioTV apps: For You, Library, Browse, then the holiday in
+    ' season. Its pill is lit while it is the pick and clears it on a second press. Search, Sort,
+    ' Filter and the groups live in the Library header; the Plex prompt is a For You row.
     season = seasonNow()
     seasonOn = msSeasonPicked(m.listCard, m.query, season)
     items = [{id: "foryou", label: "For You", enabled: true}, {id: "library", label: "Library", enabled: true}, {id: "browse", label: "Browse", enabled: true}]
@@ -221,7 +231,7 @@ sub drawSubs()
     selected = m.sub
     if seasonOn then selected = "season"
     m.subs.selected = selected
-    layoutLibrary()
+    drawLibraryHeader()
 end sub
 
 function seasonNow() as dynamic
@@ -245,7 +255,7 @@ end sub
 sub askForHome()
     m.homeAge[m.kind] = CreateObject("roTimespan")
     m.quietHome = m.homeRows[m.kind] <> invalid
-    runTask("home", {op: "home", kind: m.kind, saved: m.saved})
+    runTask("home", {op: "home", kind: m.kind, saved: m.saved, matchCache: m.matchCache})
 end sub
 
 ' What is on screen is asked for again each minute, so new titles get marked.
@@ -268,17 +278,24 @@ sub noteDownloads(rows as object)
     end for
 end sub
 
-function cardNode(parent as object, card as object) as object
+function cardNode(parent as object, card as object, narrowed = true as boolean) as object
     node = parent.createChild("ContentNode")
     headers = {}
     if card.playlistId <> "" then headers = dispatcharrRequestHeaders(msText(m.top.config.apiKey), msText(m.global.authHeaderMode), msText(m.global.httpUserAgent))
     shown = card
     tag = invalid
     if m.downloads <> invalid then tag = m.downloads[msDownloadKey(card)]
-    if tag <> invalid
+    badge = card.badge
+    if tag <> invalid then badge = tag
+    if not narrowed
+        ' A plain library grid names no source, only a download on its way.
+        badge = msLibraryBadge(card, false)
+        if tag <> invalid then badge = tag
+    end if
+    if badge <> card.badge
         shown = {}
         shown.append(card)
-        shown.badge = tag
+        shown.badge = badge
     end if
     node.addFields({card: shown, headers: headers})
     return node
@@ -308,6 +325,9 @@ end sub
 ' The tiles with whatever art has arrived; a tile keeps its color until then.
 sub drawTiles()
     if m.art = invalid then m.art = msArtCacheRead()
+    ' For You's prompt row may have left its own sizes.
+    m.rows.rowItemSize = [[220, 392]]
+    m.rows.rowHeights = [450]
     content = CreateObject("roSGNode", "ContentNode")
     m.shownRows = []
     for each row in msArtApply(m.tileRows, m.art, m.kind)
@@ -378,23 +398,37 @@ sub updateCredit()
     count = 0
     if node.content <> invalid then count = node.content.getChildCount()
     shown = msTmdbCreditShown(m.status.text, count)
+    ' Over Library it takes the pills' place, so only while they are hidden.
+    if m.sub = "library" and m.view = "browse" and m.genres.visible then shown = false
     m.credit.visible = shown
     if shown then m.creditText.text = msTmdbCredit(msText(m.top.config.tmdbKey).trim() <> "")
 end sub
 
 sub drawRows()
     if m.view <> "browse" or m.sub <> "foryou" then return
-    rows = m.homeRows[m.kind]
-    if rows = invalid then rows = []
+    rows = []
+    ' The Plex prompt is the first shelf, with its two buttons.
+    prompt = msAsksForPlex()
+    if prompt then rows.push({title: "Sign in to Plex to watch your library and see your own history.", cards: [msCard({kind: "action", key: "action:signin", title: "Sign In"}), msCard({kind: "action", key: "action:notnow", title: "Not Now"})]})
+    rows.append(msArray(m.homeRows[m.kind]))
+    sizes = []
+    heights = []
+    for i = 0 to rows.count() - 1
+        if prompt and i = 0
+            sizes.push([300, 84])
+            heights.push(170)
+        else
+            sizes.push([220, 392])
+            heights.push(450)
+        end if
+    end for
+    if sizes.count() > 0
+        m.rows.rowItemSize = sizes
+        m.rows.rowHeights = heights
+    end if
     focused = m.rows.rowItemFocused
     content = CreateObject("roSGNode", "ContentNode")
     m.shownRows = []
-    offer = plexOfferRow()
-    if offer <> invalid
-        shown = [offer]
-        shown.append(rows)
-        rows = shown
-    end if
     for each row in rows
         parent = content.createChild("ContentNode")
         parent.title = row.title
@@ -406,8 +440,10 @@ sub drawRows()
     hadFocus = m.rows.hasFocus()
     m.rows.content = content
     if focused <> invalid and focused.count() = 2 and focused[0] >= 0 and focused[0] < m.shownRows.count() then m.rows.jumpToRowItem = focused
-    if content.getChildCount() > 0
+    if content.getChildCount() > 0 and (m.homeRows[m.kind] <> invalid or not prompt)
         m.status.text = ""
+        if hadFocus then m.rows.setFocus(true)
+    else if content.getChildCount() > 0
         if hadFocus then m.rows.setFocus(true)
     else
         m.status.text = "Nothing to show yet. Connect Plex or a request server in AerioTV Settings."
@@ -419,29 +455,40 @@ end sub
 sub showLibrary()
     m.rows.visible = false
     m.grid.visible = true
-    if m.query <> ""
+    if m.query <> "" and m.listCard = invalid
         m.status.text = "Searching..."
+        m.shownGrid = []
         m.grid.content = CreateObject("roSGNode", "ContentNode")
         runTask("list", {op: "search", kind: m.kind, query: m.query})
     else if m.libraries[m.kind] <> invalid and m.shelfAge[m.kind] <> invalid and m.shelfAge[m.kind].totalSeconds() <= 60
-        drawGrid(m.libraries[m.kind].all)
+        shelf = m.libraries[m.kind]
+        if msSortNeedsAll(sortNow()) and not shelf.done and shelf.all.count() < 3000
+            m.status.text = "Sorting " + shelf.all.count().toStr() + " titles..."
+            loadMore()
+        else
+            drawGrid(shelf.all)
+        end if
     else
         m.status.text = "Loading..."
+        m.shownGrid = []
         m.grid.content = CreateObject("roSGNode", "ContentNode")
         m.libraries.delete(m.kind)
         m.shelfAge[m.kind] = CreateObject("roTimespan")
+        if categoryNow() <> "" then askForPlexIndex()
         runTask("list", {op: "library", kind: m.kind, category: categoryNow()})
     end if
+    drawLibraryHeader()
     focusContent()
 end sub
 
 sub onList(result as object)
     if m.sub <> "library" then return
     if result.op <> "library"
-        drawGrid(result.cards)
+        m.listCards = msArray(result.cards)
+        drawGrid(m.listCards)
         return
     end if
-    if m.query <> "" then return
+    if m.query <> "" or m.listCard <> invalid then return
     shelf = m.libraries[m.kind]
     if shelf = invalid then shelf = {all: [], merge: {seen: {}}, done: false}
     shelf.merge.sources = result.sources
@@ -452,8 +499,16 @@ sub onList(result as object)
     end for
     shelf.done = not more
     m.libraries[m.kind] = shelf
-    if added = 0 and more
+    index = m.plexIndex[m.kind]
+    if index <> invalid and categoryNow() <> "" then msPlexLink(shelf.all, index)
+    ' Any order but A to Z needs the whole library before it can show its first row.
+    wantsAll = msSortNeedsAll(sortNow()) and shelf.all.count() < 3000
+    if more and (added = 0 or wantsAll)
         loadMore()
+        if wantsAll
+            m.status.text = "Loading " + shelf.all.count().toStr() + " titles..."
+            if shelf.all.count() > 0 then m.status.text = "Sorting " + shelf.all.count().toStr() + " titles..."
+        end if
     else
         drawGrid(shelf.all)
     end if
@@ -465,25 +520,30 @@ end sub
 
 sub drawGrid(cards as object)
     focused = m.grid.itemFocused
+    narrowed = libraryNarrowed()
+    shown = msSortCards(msArray(cards), sortNow())
     content = CreateObject("roSGNode", "ContentNode")
-    for each card in cards
-        cardNode(content, card)
+    for each card in shown
+        cardNode(content, card, narrowed)
     end for
-    m.shownGrid = cards
+    m.shownGrid = shown
     hadFocus = m.grid.hasFocus()
     m.grid.content = content
-    if focused > 0 and focused < cards.count() then m.grid.jumpToItem = focused
-    if cards.count() = 0
-        m.status.text = "No results."
+    if focused > 0 and focused < shown.count() then m.grid.jumpToItem = focused
+    if shown.count() = 0
+        pickName = ""
+        if m.listCard <> invalid then pickName = m.listCard.title
+        m.status.text = msLibraryEmpty(m.kind, m.query, pickName)
     else
         m.status.text = ""
         if hadFocus or m.wantContent = true then focusContent()
     end if
+    drawLibraryHeader()
     updateCredit()
 end sub
 
 sub onGridFocused()
-    if m.sub <> "library" or m.query <> "" then return
+    if m.sub <> "library" or m.query <> "" or m.listCard <> invalid then return
     shelf = m.libraries[m.kind]
     if shelf = invalid or shelf.done or m.grid.itemFocused < shelf.all.count() - 14 then return
     if m.tasks.list <> invalid and m.tasks.list.state = "run" then return
@@ -493,11 +553,17 @@ end sub
 sub focusContent()
     node = m.rows
     if m.sub = "library" then node = m.grid
+    if m.categoryPicker.visible then return
+    if m.sub = "library" and m.view = "browse" and (node.content = invalid or node.content.getChildCount() = 0)
+        ' An empty library still has its header to work with.
+        m.wantContent = true
+        if not m.subs.active and not m.kinds.active then focusHeader()
+        return
+    end if
     if node.content <> invalid and node.content.getChildCount() > 0
         m.wantContent = false
         m.kinds.active = false
         m.subs.active = false
-        if m.libBar <> invalid then m.libBar.active = false
         node.setFocus(true)
     else
         m.wantContent = true
@@ -522,15 +588,7 @@ end sub
 
 sub onSub()
     choice = m.subs.selection
-    if choice = "signin"
-        ' A sign-in of this profile's own, so the shared one stays as it is.
-        m.store = msStoreOwnAccount({pendingOwn: true})
-        showSettings()
-        onSetting("signin")
-    else if choice = "notnow"
-        msDismissPlexPrompt()
-        drawSubs()
-    else if choice = "season"
+    if choice = "season"
         season = seasonNow()
         if msSeasonPicked(m.listCard, m.query, season)
             ' Its lit pill toggles it off, back to the whole library.
@@ -542,19 +600,11 @@ sub onSub()
         else if season <> invalid
             openCard(msCard({kind: "collection", title: season.label, key: "collection:" + season.id, ratingKey: season.id}))
         end if
-    else if choice = "category"
-        openCategoryPicker()
-    else if choice = "search"
-        if m.query <> ""
-            ' Clear Search also drops a picked collection, studio or network.
-            m.query = ""
-            m.listCard = invalid
-            m.sub = "library"
-            drawSubs()
-            showLibrary()
-        else
-            askText("Search", "", "onSearchText")
-        end if
+    else if choice = "library"
+        ' Library keeps a search or a pick; For You and Browse clear them.
+        m.sub = choice
+        drawSubs()
+        showSub()
     else
         m.sub = choice
         m.query = ""
@@ -564,11 +614,25 @@ sub onSub()
     end if
 end sub
 
+' The Plex prompt's buttons on For You.
+sub onPromptAction(id as string)
+    if id = "action:signin"
+        ' A sign-in of this profile's own, so the shared one stays as it is.
+        m.store = msStoreOwnAccount({pendingOwn: true})
+        showSettings()
+        onSetting("signin")
+    else
+        msDismissPlexPrompt()
+        drawRows()
+        focusContent()
+    end if
+end sub
+
 sub onSubsExit()
     if m.subs.exitRequested <> "down"
         m.kinds.active = true
-    else if libraryBarShown()
-        activateLibraryBar()
+    else if m.sub = "library"
+        focusHeader()
     else
         focusContent()
     end if
@@ -608,7 +672,12 @@ end sub
 
 sub onRowSelected()
     picked = m.rows.rowItemSelected
-    openCard(m.shownRows[picked[0]][picked[1]])
+    card = m.shownRows[picked[0]][picked[1]]
+    if card.kind = "action"
+        onPromptAction(card.key)
+        return
+    end if
+    openCard(card)
 end sub
 
 sub onGridSelected()
@@ -616,14 +685,11 @@ sub onGridSelected()
 end sub
 
 sub openCard(card as object)
-    if card.kind = "action"
-        onPlexOffer(card)
-        return
-    end if
     if card.kind = "brand" or card.kind = "collection"
         m.listCard = card
         m.sub = "library"
         m.query = card.title
+        m.shownGrid = []
         drawSubs()
         m.rows.visible = false
         m.grid.visible = true
@@ -739,8 +805,8 @@ sub drawTitleActions()
     end if
     label = msRequestLabel(card, result.seasons)
     if label <> "" and requestsOn() then actions.push({label: label, id: "request"})
-    label = "Add to Watchlist"
-    if msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 or msText(card.plexWatch) <> "" then label = "Remove from Watchlist"
+    label = "Watchlist"
+    if onWatchlist(card) then label = "On Watchlist"
     actions.push({label: label, id: "watchlist"})
     if card.kind = "series" and card.ratingKey <> "" and result.episodes.count() > 0 then actions.push({label: "Episodes on Plex", id: "episodes"})
     if card.kind = "series" and card.playlistId <> "" then actions.push({label: "Episodes in Playlist", id: "playlistEpisodes"})
@@ -830,9 +896,32 @@ sub toggleWatchlist(card as object)
     ' The Plex watchlist follows, when this profile is signed in to Plex.
     if m.store.plexToken <> "" then runTask("plexWatch", {op: "plexWatch", on: not removing, key: plexKey, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId})
     m.homeRows = {}
+    if m.view <> "title" then return
     at = m.actions.itemFocused
     drawTitleActions()
     m.actions.jumpToItem = at
+end sub
+
+function onWatchlist(card as object) as boolean
+    return msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 or msText(card.plexWatch) <> ""
+end function
+
+' The * key on a card: its options, as the other AerioTV apps' long press.
+sub openCardOptions()
+    card = invalid
+    if m.view <> "browse" then return
+    if m.sub = "library" and m.grid.hasFocus() and m.shownGrid <> invalid
+        card = m.shownGrid[m.grid.itemFocused]
+    else if m.sub = "foryou" and m.rows.hasFocus() and m.shownRows <> invalid
+        at = m.rows.rowItemFocused
+        if at <> invalid and at.count() = 2 and at[0] < m.shownRows.count() then card = m.shownRows[at[0]][at[1]]
+    end if
+    if card = invalid or card.kind = "action" or card.kind = "brand" or card.kind = "collection" then return
+    m.store = msStoreRead()
+    label = "Add to Watchlist"
+    if onWatchlist(card) then label = "Remove from Watchlist"
+    items = [{label: "Details", id: "details", card: card}, {label: label, id: "watchlist", card: card}]
+    openPicker("options", card.title, items, 0)
 end sub
 
 sub dismissReady(card as object)
@@ -848,7 +937,6 @@ sub closePage()
     end if
     m.view = "browse"
     m.page.visible = false
-    layoutLibrary()
     if m.sub = "foryou" and m.homeRows[m.kind] = invalid then showForYou() else focusContent()
     ' Art held back while a video played is asked for now.
     if m.sub = "browse" then askForArt()
@@ -991,6 +1079,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if m.player.visible then return true
     if key = "back"
         if closeCategoryPicker() then return true
+        if m.view = "browse" and m.sub = "library" and (m.genres.hasFocus() or m.libBar.active)
+            m.libBar.active = false
+            m.subs.active = true
+            return true
+        end if
         if m.view = "title"
             closePage()
         else if m.view = "settings"
@@ -998,17 +1091,20 @@ function onKeyEvent(key as string, press as boolean) as boolean
             msDropUnfinishedSignIn()
             m.store = msStoreRead()
             if msConfigured() and m.top.config.open <> "settings" then showBrowse() else m.top.exitRequested = true
-        else if libraryBarShown() and m.libBar.active
-            activateSubs()
         else if not m.subs.active and not m.kinds.active
-            activateSubs()
+            m.subs.active = true
         else
             m.top.exitRequested = true
         end if
         return true
     end if
+    if key = "options" and m.view = "browse" and not m.categoryPicker.visible and (m.rows.hasFocus() or m.grid.hasFocus())
+        openCardOptions()
+        return true
+    end if
+    if libraryKey(key) then return true
     if key = "up" and m.view = "browse" and (m.rows.hasFocus() or m.grid.hasFocus())
-        if m.sub = "library" and libraryBarShown() then activateLibraryBar() else activateSubs()
+        m.subs.active = true
         return true
     end if
     return false

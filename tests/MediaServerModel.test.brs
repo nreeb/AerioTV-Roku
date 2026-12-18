@@ -55,6 +55,7 @@ sub main()
     promptTests()
     rulesTests()
     artTests()
+    libraryTests()
     print "ALL TESTS PASSED"
 end sub
 
@@ -179,7 +180,7 @@ sub artTests()
     wanted = msArtWanted(rows, "movie", {"collection:christmas": "x"})
     if wanted[0].key <> "collection:halloween" or wanted[0].keywords[0] <> "halloween" then stop
     last = wanted[wanted.count() - 1]
-    if last.key <> "brand:studio:41077" or last.path <> "/company/41077" then stop
+    if last.key <> "brand:studio:1632" or last.path <> "/company/1632" then stop
     if msArtWanted(shows, "series", {})[0].path <> "/network/213" then stop
     ' Logos: TMDB's path at w300, or none.
     if msArtLogoUrl(ParseJson("{" + q + "logo_path" + q + ":" + q + "/wwemzKWzjKYJFfCeiB57q3r4Bcm.png" + q + "}")) <> "https://image.tmdb.org/t/p/w300/wwemzKWzjKYJFfCeiB57q3r4Bcm.png" then stop
@@ -207,4 +208,61 @@ sub artTests()
     if msSeasonPicked(pick, "elf", season) or msSeasonPicked(invalid, "Christmas", season) or msSeasonPicked(pick, "Christmas", invalid) then stop
     if msSeasonPicked(msCard({kind: "collection", title: "Halloween", ratingKey: "halloween"}), "Halloween", season) then stop
     if msSeasonPicked(msCard({kind: "brand", title: "Christmas", ratingKey: "christmas"}), "Christmas", season) then stop
+end sub
+
+sub libraryTests()
+    ' The five sorts, ties in title order, undated titles last when oldest first.
+    cards = [msCard({title: "b", year: 2001, rating: 7.0}), msCard({title: "A", year: 1999, rating: 8.5}), msCard({title: "c", year: 0}), msCard({title: "d", year: 2001, rating: 6.0})]
+    if msSortCards(cards, "titleAsc")[0].title <> "A" then stop
+    if msSortCards(cards, "titleDesc")[0].title <> "d" then stop
+    newest = msSortCards(cards, "yearDesc")
+    if newest[0].title <> "b" or newest[1].title <> "d" then stop
+    oldest = msSortCards(cards, "yearAsc")
+    if oldest[0].title <> "A" or oldest[3].title <> "c" then stop
+    if msSortCards(cards, "ratingDesc")[0].title <> "A" then stop
+    if msSortId("bogus") <> "titleAsc" or msSortId("yearAsc") <> "yearAsc" then stop
+    if msSortNeedsAll("titleAsc") or not msSortNeedsAll("ratingDesc") then stop
+    if msSortOptions().count() <> 5 or msSortOptions()[4].label <> "Rating · Highest" then stop
+    ' The header.
+    if msLibraryHeading("movie", "", "") <> "All Movies" or msLibraryHeading("series", "", "") <> "All TV Shows" then stop
+    if msLibraryHeading("movie", "dune", "") <> "Results" or msLibraryHeading("movie", "Pixar", "Pixar") <> "Pixar" then stop
+    if msLibraryCount(1234, true) <> "1,234+" or msLibraryCount(12, false) <> "12" or msLibraryCount(2005, false) <> "2,005" then stop
+    if msLibraryEmpty("series", "", "") <> "No TV Shows" or msLibraryEmpty("movie", "x", "") <> "No results" or msLibraryEmpty("movie", "Christmas", "Christmas") <> "No Christmas titles found" then stop
+    ' Badges only while narrowed, except a download.
+    if msLibraryBadge({badge: "In Playlist", status: 0}, false) <> "" then stop
+    if msLibraryBadge({badge: "In Playlist", status: 0}, true) <> "In Playlist" then stop
+    if msLibraryBadge({badge: "x", status: 3, downloading: true, percent: 40}, false) <> "Downloading 40%" then stop
+    ' Browse by: collections first with the season tagged, then studios.
+    items = msBrowseByItems("movie", 12, true)
+    if items[0].label <> "Christmas · this season" or items[0].card.kind <> "collection" then stop
+    if items[items.count() - 1].label <> "Lionsgate" then stop
+    if msBrowseByItems("series", 12, true).count() <> 16 then stop
+    if msBrowseByItems("series", 12, false).count() <> 0 then stop
+    ' Genre pills and the Filter toggle.
+    pills = msGenrePills(["Action", "Comedy", "Drama"], ["Comedy"])
+    if pills.count() <> 3 or pills[0] <> "All" or pills[2] <> "Drama" then stop
+    hidden = msToggleName(["Comedy"], "Drama")
+    if hidden.count() <> 2 then stop
+    if msToggleName(hidden, "Comedy").count() <> 1 then stop
+    ' Playlist matches: an hour for a hit, half an hour for a miss.
+    cache = {}
+    msMatchCacheKeep(cache, "movie|a", "42", 1000)
+    msMatchCacheKeep(cache, "movie|b", "", 1000)
+    if msMatchCacheLook(cache, "movie|a", 4000) <> "42" then stop
+    if msMatchCacheLook(cache, "movie|b", 2000) <> "" then stop
+    if msMatchCacheLook(cache, "movie|b", 3000) <> invalid then stop
+    if msMatchCacheLook(cache, "movie|c", 1000) <> invalid then stop
+    msMatchCachePrune(cache, 3000)
+    if cache.count() <> 1 then stop
+    msMatchCachePrune(cache, 5000)
+    if cache.count() <> 0 then stop
+    if msMatchCacheKey(msCard({kind: "series", tmdbId: "9"})) <> "series|series:9" then stop
+    ' Playlist titles linked to their Plex copies.
+    index = msPlexIndex([{tmdbId: "5", title: "Up", year: 2009, ratingKey: "p1"}, {tmdbId: "", title: "Heat", year: 1995, ratingKey: "p2"}])
+    linked = [msCard({title: "Up", year: 2009, tmdbId: "5", playlistId: "1"}), msCard({title: "HEAT", year: 1995, playlistId: "2"}), msCard({title: "Heat", year: 2013, playlistId: "3"})]
+    if msPlexLink(linked, index) <> 2 then stop
+    if linked[0].ratingKey <> "p1" or linked[0].badge <> "Plex + Playlist" or linked[1].ratingKey <> "p2" or linked[2].ratingKey <> "" then stop
+    ' Ratings with one decimal, hidden at zero.
+    if msRatingText(7.46) <> "7.5" or msRatingText(0) <> "" or msRatingText(invalid) <> "" then stop
+    if msRatingValue("6.8") < 6.79 or msRatingValue(invalid) > 0.01 then stop
 end sub

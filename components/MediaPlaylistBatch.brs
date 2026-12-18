@@ -7,13 +7,16 @@
 function playlistSearchBatch(jobs as object, timeoutMs = 12000 as integer) as object
     results = []
     for each job in jobs
-        results.push({cards: [], more: false})
+        results.push({cards: [], more: false, answered: false})
     end for
     source = m.top.playlist
     if source = invalid or msText(source.baseUrl) = "" then return results
     if source.xtream = true
         for i = 0 to jobs.count() - 1
-            if jobs[i].page = 1 then results[i].cards = xtreamIndexSearch(jobs[i].kind, jobs[i].query)
+            if jobs[i].page = 1
+                results[i].cards = xtreamIndexSearch(jobs[i].kind, jobs[i].query)
+                results[i].answered = true
+            end if
         end for
         return results
     end if
@@ -63,6 +66,7 @@ function playlistSearchBatch(jobs as object, timeoutMs = 12000 as integer) as ob
                 if event.getResponseCode() >= 200 and event.getResponseCode() <= 299 and len(body) < 4194304
                     data = ParseJson(body)
                     results[entry.index].cards = playlistCardsFrom(jobs[entry.index].kind, data)
+                    results[entry.index].answered = type(data) = "roAssociativeArray"
                     if type(data) = "roAssociativeArray" then results[entry.index].more = msText(data.next) <> ""
                 end if
             end if
@@ -84,8 +88,11 @@ function playlistMatchBatch(cards as object, timeoutMs = 8000 as integer) as obj
     end for
     found = playlistSearchBatch(jobs, timeoutMs)
     out = []
+    ' Which searches answered, so a miss can be told from a search that failed.
+    m.batchAnswered = []
     for i = 0 to cards.count() - 1
         out.push(msMatch(found[i].cards, cards[i]))
+        m.batchAnswered.push(found[i].answered = true)
     end for
     return out
 end function
