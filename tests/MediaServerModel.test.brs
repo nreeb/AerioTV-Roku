@@ -42,6 +42,7 @@ sub main()
     profilePlexTests()
     promptTests()
     rulesTests()
+    artTests()
     print "ALL TESTS PASSED"
 end sub
 
@@ -151,4 +152,47 @@ sub setupTests()
     if found.count() <> 2 or found[0] <> "http://10.0.0.9:5055" or found[1] <> "http://10.0.0.2:5055" then stop
     if msSeerrCandidates("", "", "").count() <> 0 then stop
     if not msLooksLikeSeerr({version: "2.1.0"}) or msLooksLikeSeerr({}) or msLooksLikeSeerr(invalid) then stop
+end sub
+
+sub artTests()
+    q = chr(34)
+    ' Each tile has one key: studios for movies, networks for shows, collections by id.
+    rows = msBrowseRows("movie", 12, true)
+    if msArtKey(rows[0].cards[0], "movie") <> "collection:christmas" then stop
+    if msArtKey(rows[1].cards[0], "movie") <> "brand:studio:2" then stop
+    shows = msBrowseRows("series", 12, true)
+    if msArtKey(shows[0].cards[0], "series") <> "brand:network:213" then stop
+    if msArtKey(msCard({title: "Up", tmdbId: "1"}), "movie") <> "" then stop
+    ' What to ask for: a logo path per brand, keyword names per collection, nothing already known.
+    wanted = msArtWanted(rows, "movie", {"collection:christmas": "x"})
+    if wanted[0].key <> "collection:halloween" or wanted[0].keywords[0] <> "halloween" then stop
+    last = wanted[wanted.count() - 1]
+    if last.key <> "brand:studio:41077" or last.path <> "/company/41077" then stop
+    if msArtWanted(shows, "series", {})[0].path <> "/network/213" then stop
+    ' Logos: TMDB's path at w300, or none.
+    if msArtLogoUrl(ParseJson("{" + q + "logo_path" + q + ":" + q + "/wwemzKWzjKYJFfCeiB57q3r4Bcm.png" + q + "}")) <> "https://image.tmdb.org/t/p/w300/wwemzKWzjKYJFfCeiB57q3r4Bcm.png" then stop
+    if msArtLogoUrl(ParseJson("{" + q + "logo_path" + q + ":null}")) <> "" or msArtLogoUrl(invalid) <> "" or msArtLogoUrl("nope") <> "" then stop
+    ' Keywords: only an exact name, any case.
+    found = ParseJson("{" + q + "results" + q + ":[{" + q + "id" + q + ":1," + q + "name" + q + ":" + q + "christmas party" + q + "},{" + q + "id" + q + ":207317," + q + "name" + q + ":" + q + "Christmas" + q + "}]}")
+    if msArtKeywordId(found, "christmas") <> "207317" or msArtKeywordId(found, "xmas") <> "" or msArtKeywordId(invalid, "christmas") <> "" then stop
+    if msArtDiscoverQuery(["207317", "65"]) <> "with_keywords=207317%7C65&include_adult=false&sort_by=popularity.desc&page=1" then stop
+    ' Backdrops: the first movie that has one, at w780.
+    movies = ParseJson("{" + q + "results" + q + ":[{" + q + "backdrop_path" + q + ":null},{" + q + "backdrop_path" + q + ":" + q + "/b.jpg" + q + "}]}")
+    if msArtBackdropUrl(movies) <> "https://image.tmdb.org/t/p/w780/b.jpg" then stop
+    if msArtBackdropUrl(ParseJson("{" + q + "results" + q + ":[]}")) <> "" or msArtBackdropUrl(invalid) <> "" then stop
+    ' Art goes on copies of the tiles; a tile with none keeps its color.
+    shown = msArtApply(rows, {"brand:studio:2": "https://image.tmdb.org/t/p/w300/d.png"}, "movie")
+    if shown[1].cards[0].poster <> "https://image.tmdb.org/t/p/w300/d.png" or rows[1].cards[0].poster <> "" then stop
+    if shown[1].cards[1].poster <> "" or shown[0].cards[0].poster <> "" then stop
+    ' TMDB's line always; the key line only while no key is set; never under a spinner or nothing.
+    if instr(1, msTmdbCredit(true), "not endorsed or certified by TMDB") = 0 or instr(1, msTmdbCredit(true), "API key") > 0 then stop
+    if instr(1, msTmdbCredit(false), "API key") = 0 then stop
+    if not msTmdbCreditShown("", 3) or msTmdbCreditShown("Loading...", 3) or msTmdbCreditShown("", 0) then stop
+    ' The holiday in season is the pick only while its own name is the filter.
+    season = msSeasonCollection(12)
+    pick = msCard({kind: "collection", title: "Christmas", ratingKey: "christmas"})
+    if not msSeasonPicked(pick, "Christmas", season) then stop
+    if msSeasonPicked(pick, "elf", season) or msSeasonPicked(invalid, "Christmas", season) or msSeasonPicked(pick, "Christmas", invalid) then stop
+    if msSeasonPicked(msCard({kind: "collection", title: "Halloween", ratingKey: "halloween"}), "Halloween", season) then stop
+    if msSeasonPicked(msCard({kind: "brand", title: "Christmas", ratingKey: "christmas"}), "Christmas", season) then stop
 end sub
