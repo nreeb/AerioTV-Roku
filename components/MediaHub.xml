@@ -45,6 +45,8 @@
         <Font role="font" uri="font:SystemFontFile" size="24" />
       </Label>
       <TopNavigation id="libBar" translation="[1000,149]" pillWidth="196" pillGap="12" labelFontSize="20" allowUp="true" style="choice" />
+      <!-- The A to Z rail beside the grid, as on the other AerioTV apps. -->
+      <LabelList id="rail" translation="[1836,276]" itemSize="[52,29]" numRows="27" vertFocusAnimationStyle="floatingFocus" color="0x9EB5C9FF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" textHorizAlign="center" font="font:SmallestSystemFont" focusedFont="font:SmallestBoldSystemFont" visible="false" />
       <RowList id="genres" translation="[96,212]" itemComponentName="MediaPill" numRows="1" itemSize="[1728,48]" rowItemSize="[[220,48]]" rowItemSpacing="[[12,0]]" showRowLabel="[false]" drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
     </Group>
     <MarkupGrid id="grid" translation="[120,276]" itemComponentName="MediaCard" numColumns="7" numRows="2" itemSize="[220,392]" itemSpacing="[24,16]" vertFocusAnimationStyle="floatingFocus" focusBitmapBlendColor="0x1AC4D8FF" visible="false" />

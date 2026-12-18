@@ -39,6 +39,13 @@ sub initLibraryHeader()
     m.categoryList.observeField("itemSelected", "onPickerPicked")
     m.categoryNames = {}
     m.plexIndex = {}
+    m.rail = m.top.findNode("rail")
+    content = CreateObject("roSGNode", "ContentNode")
+    for each letter in msRailLetters()
+        content.createChild("ContentNode").title = letter
+    end for
+    m.rail.content = content
+    m.rail.observeField("itemSelected", "onRailPicked")
 end sub
 
 ' The header shows only over Library; the status line and TMDB's credit move out of its way.
@@ -73,6 +80,7 @@ sub drawLibraryHeader()
     if room < 100 then room = 100
     m.libCount.width = room
     drawGenres()
+    m.rail.visible = msRailShown(sortNow(), m.query, libraryNarrowed() or m.listCard <> invalid) and m.shownGrid <> invalid and m.shownGrid.count() > 0
     m.credit.translation = [0, 62]
 end sub
 
@@ -262,6 +270,16 @@ function libraryKey(key as string) as boolean
     if key = "up" and m.grid.hasFocus()
         if m.genres.visible and m.genres.content <> invalid then m.genres.setFocus(true) else focusHeader()
         return true
+    end if
+    ' Right off the grid's last column reaches the rail; left goes back.
+    if key = "right" and m.grid.hasFocus() and m.rail.visible
+        m.rail.setFocus(true)
+        return true
+    end if
+    if m.rail.hasFocus()
+        if key = "left" then focusGrid()
+        if key = "up" and m.rail.itemFocused = 0 then focusHeader()
+        return key = "left" or key = "up"
     end if
     return false
 end function
@@ -476,3 +494,28 @@ function currentGridSource() as object
     if shelf = invalid then return []
     return shelf.all
 end function
+
+' ---- The A to Z rail ----
+
+sub onRailPicked()
+    m.wantLetter = msRailLetters()[m.rail.itemSelected]
+    jumpToLetter()
+end sub
+
+' Jumps the grid to the letter, reading on through the library until it turns up.
+sub jumpToLetter()
+    letter = m.wantLetter
+    if letter = invalid or m.shownGrid = invalid then return
+    at = msLetterIndex(m.shownGrid, letter)
+    shelf = m.libraries[m.kind]
+    if at < 0 and shelf <> invalid and not shelf.done and shelf.all.count() < 3000
+        m.status.text = "Finding " + letter + "..."
+        if m.tasks.list = invalid or m.tasks.list.state <> "run" then loadMore()
+        return
+    end if
+    m.wantLetter = invalid
+    if m.status.text = "Finding " + letter + "..." then m.status.text = ""
+    if at < 0 then return
+    m.grid.jumpToItem = at
+    m.grid.setFocus(true)
+end sub
