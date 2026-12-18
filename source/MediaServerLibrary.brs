@@ -372,3 +372,34 @@ function msOnOff(on as boolean) as string
     if on then return "On"
     return "Off"
 end function
+
+' ---- The A to Z rail ----
+
+function msRailLetters() as object
+    out = ["#"]
+    for code = 65 to 90
+        out.push(chr(code))
+    end for
+    return out
+end function
+
+' The rail's letter for a title: A to Z, or "#" for anything else.
+function msTitleLetter(card as object) as string
+    first = ucase(left(msSortKey(card).trim(), 1))
+    if first >= "A" and first <= "Z" then return first
+    return "#"
+end function
+
+' Where a letter starts in a grid sorted by title, or -1 when it has no titles yet.
+function msLetterIndex(cards as object, letter as string) as integer
+    for i = 0 to cards.count() - 1
+        if msTitleLetter(cards[i]) = letter then return i
+    end for
+    return -1
+end function
+
+' The rail shows only over a plain library in title order.
+function msRailShown(sortId as string, query as string, narrowed as boolean) as boolean
+    id = msSortId(sortId)
+    return (id = "titleAsc" or id = "titleDesc") and query = "" and not narrowed
+end function
