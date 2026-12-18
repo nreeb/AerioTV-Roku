@@ -9,7 +9,7 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
   <script type="text/brightscript" uri="MediaCard.brs" />
   <children>
-    <Rectangle width="220" height="330" color="0x14283FFF" />
+    <Rectangle id="back" width="220" height="330" color="0x14283FFF" />
     <Label id="placeholder" translation="[14,110]" width="192" height="110" wrap="true" maxLines="3" horizAlign="center" font="font:SmallestSystemFont" color="0x9EB5C9FF" />
     <Poster id="poster" width="220" height="330" loadWidth="220" loadHeight="330" loadDisplayMode="scaleToZoom" />
     <!-- Browse tile art: a collection's backdrop under a shade so its name reads, or a logo on a light plate, since a Poster can only tint a logo, not draw it white. -->
@@ -20,9 +20,19 @@
     <Poster id="logo" translation="[32,121]" width="156" height="88" loadWidth="300" loadHeight="170" loadDisplayMode="scaleToFit" visible="false" />
     <Rectangle id="badgeFill" translation="[8,8]" height="34" visible="false" />
     <Label id="badge" translation="[16,8]" height="34" vertAlign="center" font="font:SmallestSystemFont" color="0x06121EFF" />
+    <!-- The rating, bottom right of the poster, as on the other AerioTV apps. -->
+    <Rectangle id="ratingFill" translation="[150,280]" width="62" height="32" color="0x000000B3" visible="false" />
+    <Label id="rating" translation="[150,280]" width="62" height="32" horizAlign="center" vertAlign="center" color="0xFFD54FFF">
+      <Font role="font" uri="font:SystemFontFile" size="18" />
+    </Label>
+    <!-- The Plex prompt's buttons on For You. -->
+    <AerioSurface id="actionPlate" width="300" height="84" radius="42" color="0x14283FFF" visible="false" />
+    <Label id="actionLabel" width="300" height="84" horizAlign="center" vertAlign="center" color="0xE8F3FAFF" visible="false">
+      <Font role="font" uri="font:BoldSystemFontFile" size="26" />
+    </Label>
     <Rectangle id="progressTrack" translation="[0,322]" width="220" height="8" color="0x00000099" visible="false" />
     <Rectangle id="progressFill" translation="[0,322]" width="0" height="8" color="0x1AC4D8FF" visible="false" />
-    <Label id="title" translation="[0,336]" width="220" height="30" font="font:SmallestSystemFont" color="0xE8F3FAFF" />
-    <Label id="subtitle" translation="[0,364]" width="220" height="28" font="font:SmallestSystemFont" color="0x9EB5C9FF" />
+    <Label id="title" translation="[0,336]" width="220" height="30" horizAlign="center" font="font:SmallestSystemFont" color="0xE8F3FAFF" />
+    <Label id="subtitle" translation="[0,364]" width="220" height="28" horizAlign="center" font="font:SmallestSystemFont" color="0x9EB5C9FF" />
   </children>
 </component>

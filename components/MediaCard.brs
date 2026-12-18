@@ -15,6 +15,28 @@ sub showCard()
         m.watched = content
     end if
     card = content.card
+    action = card.kind = "action"
+    for each id in ["actionPlate", "actionLabel"]
+        m.top.findNode(id).visible = action
+    end for
+    for each id in ["back", "placeholder", "poster", "title", "subtitle"]
+        m.top.findNode(id).visible = not action
+    end for
+    if action
+        m.top.findNode("actionLabel").text = card.title
+        plate = "0x14283FFF"
+        ink = "0xE8F3FAFF"
+        if card.key = "action:signin"
+            plate = "0x1AC4D8FF"
+            ink = "0x0A1628FF"
+        end if
+        m.top.findNode("actionPlate").color = plate
+        m.top.findNode("actionLabel").color = ink
+        for each id in ["badge", "badgeFill", "ratingFill", "rating", "progressTrack", "progressFill", "logoPlate", "logo", "shade", "shadeLow", "artName"]
+            m.top.findNode(id).visible = false
+        end for
+        return
+    end if
     m.top.findNode("title").text = card.title
     m.top.findNode("placeholder").text = card.title
     subtitle = card.subtitle
@@ -50,10 +72,23 @@ sub showCard()
     if shown
         m.badge.text = card.badge
         m.badgeFill.width = m.badge.localBoundingRect().width + 16
+        ' Top right, as on the other AerioTV apps.
+        m.badgeFill.translation = [212 - m.badgeFill.width, 8]
+        m.badge.translation = [220 - m.badgeFill.width, 8]
+        ' A collection's "This season" tag stays top left, clear of its emoji corner.
+        if card.kind = "collection"
+            m.badgeFill.translation = [8, 8]
+            m.badge.translation = [16, 8]
+        end if
         m.badgeFill.color = msBadgeColor(card.badge)
         m.badge.color = "0x06121EFF"
         if card.badge = "Downloading" then m.badge.color = "0xFFFFFFFF"
     end if
+    rating = msRatingText(card.rating)
+    if card.kind = "brand" or card.kind = "collection" then rating = ""
+    m.top.findNode("rating").visible = rating <> ""
+    m.top.findNode("ratingFill").visible = rating <> ""
+    if rating <> "" then m.top.findNode("rating").text = "★ " + rating
     progress = card.progress > 0
     m.top.findNode("progressTrack").visible = progress
     m.top.findNode("progressFill").visible = progress

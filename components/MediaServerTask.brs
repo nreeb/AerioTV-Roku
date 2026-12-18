@@ -21,6 +21,7 @@ sub runMediaRequest()
     if op = "library" then result = opLibrary(request)
     if op = "collection" then result = opCollection(request)
     if op = "categories" then result = opCategories(request)
+    if op = "plexIndex" then result = opPlexIndex(request)
     if op = "ready" then result = opReady()
     if op = "xtreamIndex" then result = opXtreamIndex(request)
     if op = "search" then result = opSearch(request)
@@ -174,7 +175,7 @@ function playlistCardsFrom(kind as string, data as dynamic) as object
         if tmdbId.toInt() <= 0 then tmdbId = ""
         name = msText(raw.name)
         if msText(raw.id) <> "" and name <> ""
-            card = msCard({kind: kind, title: name, year: msNumber(raw.year), tmdbId: tmdbId, playlistId: msText(raw.id), overview: msText(raw.description), key: "playlist:" + msText(raw.id)})
+            card = msCard({kind: kind, title: name, year: msNumber(raw.year), tmdbId: tmdbId, playlistId: msText(raw.id), overview: msText(raw.description), key: "playlist:" + msText(raw.id), rating: msRatingValue(raw.rating)})
             logo = msMap(raw.logo)
             if msText(logo.id) <> "" then card.poster = m.base + "/api/vod/vodlogos/" + msText(logo.id) + "/cache/"
             card.badge = "In Playlist"
@@ -436,53 +437,42 @@ function opHome(request as object) as object
     end if
     addRow(rows, "New in Your Library", recent)
     markPlex(rows, plexType)
+    m.matchCache = msMap(request.matchCache)
     markPlaylist(rows)
     keepHeldWatch(rows)
     ' Collections, studios and networks live in Browse, so For You is titles only.
-    return {ok: true, rows: rows, message: arrived}
+    return {ok: true, rows: rows, message: arrived, matchCache: m.matchCache}
 end function
 
 ' The request server can lag behind Plex, so its titles are checked against the library itself.
 sub markPlex(rows as object, plexType as string)
     if not msHasPlex(m.store) or not msRowsNeedPlexMatch(rows) then return
-    changed = false
+    index = msPlexIndex(plexLibrary(plexType))
+    changed = 0
+    for each row in rows
+        changed += msPlexLink(row.cards, index)
+    end for
+    ' The rows were already published; only a new mark is worth drawing again.
+    if changed > 0 then publishRows(rows)
+end sub
+
+function plexLibrary(plexType as string) as object
     number = "1"
     if plexType = "show" then number = "2"
     library = []
     for each section in msPlexSections(plexGet("/library/sections"))
         if section.kind = plexType then library.append(msPlexItems(plexGet("/library/sections/" + section.id + "/all?type=" + number + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=5000", 30000)))
     end for
-    byId = {}
-    byName = {}
-    for each item in library
-        if item.tmdbId <> "" then byId[item.tmdbId] = item.ratingKey
-        name = msCleanTitle(item.title) + "|" + item.year.toStr()
-        if byName[name] = invalid then byName[name] = []
-        byName[name].push(item)
-    end for
-    for each row in rows
-        for each card in row.cards
-            if card.ratingKey = ""
-                key = invalid
-                if card.tmdbId <> "" then key = byId[card.tmdbId]
-                if key = invalid and card.year > 0
-                    named = byName[msCleanTitle(card.title) + "|" + card.year.toStr()]
-                    if named <> invalid
-                        hit = msMatch(named, card)
-                        if hit <> invalid then key = hit.ratingKey
-                    end if
-                end if
-                if key <> invalid
-                    card.ratingKey = key
-                    card.badge = msBadge(card)
-                    changed = true
-                end if
-            end if
-        end for
-    end for
-    ' The rows were already published; only a new mark is worth drawing again.
-    if changed then publishRows(rows)
-end sub
+    return library
+end function
+
+' The Plex library in short, so a playlist category's titles can be linked to their Plex copies.
+function opPlexIndex(request as object) as object
+    if not msHasPlex(m.store) then return {ok: false, kind: request.kind}
+    plexType = "movie"
+    if request.kind = "series" then plexType = "show"
+    return {ok: true, kind: request.kind, index: msPlexIndex(plexLibrary(plexType))}
+end function
 
 ' The playlist only answers one search at a time, so badges are added after the rows show.
 sub markPlaylist(rows as object)
@@ -490,19 +480,31 @@ sub markPlaylist(rows as object)
     if source = invalid or msText(source.baseUrl) = "" then return
     clock = CreateObject("roTimespan")
     clock.mark()
-    ' Each distinct title once, top rows first, four searches at a time.
+    now = CreateObject("roDateTime").asSeconds()
+    cache = m.matchCache
+    msMatchCachePrune(cache, now)
+    ' Each distinct title once, top rows first, four searches at a time. A title looked up in the
+    ' last half hour is answered from what was found then, so a refresh does not search again.
     wanted = []
     seen = {}
+    found = {}
+    remembered = 0
     for each row in rows
         for each card in row.cards
-            if card.playlistId = "" and seen[card.key] = invalid and wanted.count() < 120
+            if card.playlistId = "" and seen[card.key] = invalid
                 seen[card.key] = true
-                wanted.push(card)
+                known = msMatchCacheLook(cache, msMatchCacheKey(card), now)
+                if known <> invalid
+                    remembered++
+                    if known <> "" then found[card.key] = known
+                else if wanted.count() < 120
+                    wanted.push(card)
+                end if
             end if
         end for
     end for
-    found = {}
-    matched = 0
+    matched = applyPlaylistFound(rows, found)
+    if matched > 0 then publishRows(rows)
     for start = 0 to wanted.count() - 1 step 4
         if m.top.cancelRequested then return
         batch = []
@@ -514,24 +516,35 @@ sub markPlaylist(rows as object)
         for i = 0 to batch.count() - 1
             if hits[i] <> invalid
                 found[batch[i].key] = hits[i].playlistId
+                msMatchCacheKeep(cache, msMatchCacheKey(batch[i]), hits[i].playlistId, now)
                 matched++
                 changed = true
+            else if m.batchAnswered <> invalid and m.batchAnswered[i] = true
+                ' Only a search that answered is a miss worth remembering.
+                msMatchCacheKeep(cache, msMatchCacheKey(batch[i]), "", now)
             end if
         end for
         if changed
-            for each row in rows
-                for each card in row.cards
-                    if card.playlistId = "" and found[card.key] <> invalid
-                        card.playlistId = found[card.key]
-                        card.badge = msBadge(card)
-                    end if
-                end for
-            end for
+            applyPlaylistFound(rows, found)
             publishRows(rows)
         end if
     end for
-    print "AerioTV media: for you playlist "; matched; " of "; wanted.count(); " in "; clock.totalMilliseconds(); " ms"
+    print "AerioTV media: for you playlist "; matched; " of "; wanted.count() + remembered; " in "; clock.totalMilliseconds(); " ms ("; remembered; " remembered)"
 end sub
+
+function applyPlaylistFound(rows as object, found as object) as integer
+    count = 0
+    for each row in rows
+        for each card in row.cards
+            if card.playlistId = "" and found[card.key] <> invalid
+                card.playlistId = found[card.key]
+                card.badge = msBadge(card)
+                count++
+            end if
+        end for
+    end for
+    return count
+end function
 
 ' ---- Search and Library ----
 
