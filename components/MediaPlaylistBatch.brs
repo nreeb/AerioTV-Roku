@@ -1,18 +1,19 @@
-' Several playlist title searches at once. The playlist has no lookup by TMDB id, so checking
-' which titles it holds takes one search each; one after another, a For You screen spent minutes.
+' Several playlist searches at once. The playlist has no lookup by TMDB id and its search is
+' slow, so one search after another left For You and the holiday collections waiting for minutes.
 ' Each search still asks the request gate first and reports back to it, like requestJson.
 
-' jobs = [{kind, title}]. Returns, in the same order, the playlist card for each title or invalid.
-function playlistMatchBatch(jobs as object, timeoutMs = 8000 as integer) as object
+' jobs = [{kind, query, pageSize, page}]. Returns, in the same order, {cards, more} for each;
+' a search that failed or ran out of time has no cards.
+function playlistSearchBatch(jobs as object, timeoutMs = 12000 as integer) as object
     results = []
     for each job in jobs
-        results.push(invalid)
+        results.push({cards: [], more: false})
     end for
     source = m.top.playlist
     if source = invalid or msText(source.baseUrl) = "" then return results
     if source.xtream = true
         for i = 0 to jobs.count() - 1
-            results[i] = playlistMatch(jobs[i])
+            if jobs[i].page = 1 then results[i].cards = xtreamIndexSearch(jobs[i].kind, jobs[i].query)
         end for
         return results
     end if
@@ -32,8 +33,7 @@ function playlistMatchBatch(jobs as object, timeoutMs = 8000 as integer) as obje
     for i = 0 to jobs.count() - 1
         path = "movies"
         if jobs[i].kind = "series" then path = "series"
-        name = CreateObject("roRegex", "\s*\([0-9]{4}\)\s*$", "").replace(jobs[i].title, "")
-        url = base + "/api/vod/" + path + "/?page_size=20&page=1&search=" + msEncode(left(name, 120))
+        url = base + "/api/vod/" + path + "/?page_size=" + jobs[i].pageSize.toStr() + "&page=" + jobs[i].page.toStr() + "&search=" + msEncode(left(jobs[i].query, 120))
         permit = requestGateAcquire(url, m.key)
         if permit.allowed
             transfer = CreateObject("roUrlTransfer")
@@ -61,7 +61,9 @@ function playlistMatchBatch(jobs as object, timeoutMs = 8000 as integer) as obje
                 body = event.getString()
                 requestGateReportEvent(entry.permit, event)
                 if event.getResponseCode() >= 200 and event.getResponseCode() <= 299 and len(body) < 4194304
-                    results[entry.index] = msMatch(playlistCardsFrom(jobs[entry.index].kind, ParseJson(body)), jobs[entry.index])
+                    data = ParseJson(body)
+                    results[entry.index].cards = playlistCardsFrom(jobs[entry.index].kind, data)
+                    if type(data) = "roAssociativeArray" then results[entry.index].more = msText(data.next) <> ""
                 end if
             end if
         end if
@@ -71,4 +73,19 @@ function playlistMatchBatch(jobs as object, timeoutMs = 8000 as integer) as obje
         requestGateRelease(pending[id].permit)
     end for
     return results
+end function
+
+' cards = titles to look for. Returns, in the same order, the playlist card for each or invalid.
+function playlistMatchBatch(cards as object, timeoutMs = 8000 as integer) as object
+    jobs = []
+    for each card in cards
+        name = CreateObject("roRegex", "\s*\([0-9]{4}\)\s*$", "").replace(card.title, "")
+        jobs.push({kind: card.kind, query: name, pageSize: 20, page: 1})
+    end for
+    found = playlistSearchBatch(jobs, timeoutMs)
+    out = []
+    for i = 0 to cards.count() - 1
+        out.push(msMatch(found[i].cards, cards[i]))
+    end for
+    return out
 end function

@@ -616,20 +616,35 @@ function opCollection(request as object) as object
     for each word in collection.search
         words.push({word: word, more: true})
     end for
-    for page = 1 to 4
+    ' The server answers a small page much faster, so the first pass asks for 25 per word and the
+    ' later passes for 100 (their first page repeats those 25; the merge drops the repeats).
+    ' Four words are searched at once, and the grid grows after each batch.
+    passes = [{size: 25, page: 1}, {size: 100, page: 1}, {size: 100, page: 2}, {size: 100, page: 3}]
+    for p = 0 to passes.count() - 1
+        open = []
         for each entry in words
-            if entry.more and not m.top.cancelRequested and clock.totalMilliseconds() < 30000
-                found = playlistCards("movie", entry.word, 100, page)
-                entry.more = m.more
-                for each card in found
+            if entry.more then open.push(entry)
+        end for
+        for start = 0 to open.count() - 1 step 4
+            if m.top.cancelRequested or clock.totalMilliseconds() > 30000 then exit for
+            batch = []
+            jobs = []
+            for i = start to start + 3
+                if i < open.count()
+                    batch.push(open[i])
+                    jobs.push({kind: "movie", query: open[i].word, pageSize: passes[p].size, page: passes[p].page})
+                end if
+            end for
+            found = playlistSearchBatch(jobs)
+            for i = 0 to batch.count() - 1
+                batch[i].more = found[i].more
+                for each card in found[i].cards
                     if msCollectionMatches(collection, card.title) then playlist.push(card)
                 end for
-                ' Redrawing hundreds of tiles costs the screen, so deeper pages wait for the whole pass.
-                if page = 1 and found.count() > 0 then publishCards(mergeCards([mine, playlist]))
-            end if
+            end for
+            publishCards(mergeCards([mine, playlist]))
         end for
-        if page > 1 then publishCards(mergeCards([mine, playlist]))
-        print "AerioTV media: collection playlist page "; page; ": "; playlist.count(); " in "; clock.totalMilliseconds(); " ms"
+        print "AerioTV media: collection playlist pass "; p + 1; ": "; playlist.count(); " in "; clock.totalMilliseconds(); " ms"
     end for
     others = []
     if requestsOn()
