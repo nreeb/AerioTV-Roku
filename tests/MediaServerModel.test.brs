@@ -41,7 +41,15 @@ sub main()
     setupTests()
     profilePlexTests()
     promptTests()
+    rulesTests()
     print "ALL TESTS PASSED"
+end sub
+
+sub rulesTests()
+    ' A child never sees a request prompt; nobody does without a request server.
+    if not msRequestsAllowed(true, "admin") or not msRequestsAllowed(true, "user") or not msRequestsAllowed(true, "") then stop
+    if msRequestsAllowed(true, "child") or msRequestsAllowed(true, "Child") then stop
+    if msRequestsAllowed(false, "admin") or msRequestsAllowed(false, "child") then stop
 end sub
 
 sub listTests()

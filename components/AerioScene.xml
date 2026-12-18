@@ -115,6 +115,7 @@
   <script type="text/brightscript" uri="MediaNavigation.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerSetup.brs" />
   <script type="text/brightscript" uri="MediaServerNavigation.brs" />

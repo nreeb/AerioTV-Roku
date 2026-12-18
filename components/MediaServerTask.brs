@@ -121,6 +121,11 @@ function seerr(method as string, path as string, body = "" as string) as object
     return response
 end function
 
+' Request rows and request results follow the same rule as the screen's request buttons.
+function requestsOn() as boolean
+    return msRequestsAllowed(msHasSeerr(m.store), msText(m.top.request.role))
+end function
+
 function seerrCards(path as string, kind as string) as object
     response = seerr("GET", path)
     if response.status < 200 or response.status > 299 then return []
@@ -304,7 +309,8 @@ function opHome(request as object) as object
     for each card in plexCards("/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=40&includeGuids=1")
         if card.kind = kind then onDeck.push(card)
     end for
-    arrived = opReady().message
+    arrived = ""
+    if requestsOn() then arrived = opReady().message
     ready = []
     for each entry in msArray(msMap(m.store.board).ready)
         if entry.kind = kind then ready.push(storedCard(entry))
@@ -316,7 +322,7 @@ function opHome(request as object) as object
     for each section in sections
         if section.kind = plexType then recent.append(plexCards("/library/sections/" + section.id + "/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30&includeGuids=1"))
     end for
-    if msHasSeerr(m.store)
+    if requestsOn()
         mine = []
         me = seerr("GET", "/auth/me")
         id = msText(msMap(me.data).id)
@@ -529,7 +535,7 @@ function opCollection(request as object) as object
         end for
     end for
     others = []
-    if msHasSeerr(m.store)
+    if requestsOn()
         for each word in collection.keywords
             response = seerr("GET", "/search/keyword?query=" + msEncode(word))
             for each entry in msArray(msMap(response.data).results)
@@ -736,11 +742,12 @@ function opSearch(request as object) as object
     end for
     playlist = playlistCards(kind, query)
     others = []
-    if msHasSeerr(m.store) then others = seerrCards("/search?query=" + msEncode(query) + "&page=1", kind)
+    if requestsOn() then others = seerrCards("/search?query=" + msEncode(query) + "&page=1", kind)
     return {ok: true, cards: mergeCards([mine, playlist, others])}
 end function
 
 function opBrand(request as object) as object
+    if not requestsOn() then return {ok: true, cards: []}
     path = "/discover/movies/studio/"
     if request.kind = "series" then path = "/discover/tv/network/"
     cards = seerrCards(path + request.id.toStr() + "?page=1", request.kind)
@@ -827,6 +834,7 @@ function opTitle(request as object) as object
 end function
 
 function opRequestTitle(request as object) as object
+    if not requestsOn() then return {ok: false, message: ""}
     q = chr(34)
     mediaType = "movie"
     if request.kind = "series" then mediaType = "tv"
