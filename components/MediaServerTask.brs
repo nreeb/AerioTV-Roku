@@ -121,6 +121,11 @@ function seerr(method as string, path as string, body = "" as string) as object
     return response
 end function
 
+' Request rows and request results follow the same rule as the screen's request buttons.
+function requestsOn() as boolean
+    return msRequestsAllowed(msHasSeerr(m.store), msText(m.top.request.role))
+end function
+
 function seerrCards(path as string, kind as string) as object
     response = seerr("GET", path)
     if response.status < 200 or response.status > 299 then return []
@@ -304,7 +309,8 @@ function opHome(request as object) as object
     for each card in plexCards("/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=40&includeGuids=1")
         if card.kind = kind then onDeck.push(card)
     end for
-    arrived = opReady().message
+    arrived = ""
+    if requestsOn() then arrived = opReady().message
     ready = []
     for each entry in msArray(msMap(m.store.board).ready)
         if entry.kind = kind then ready.push(storedCard(entry))
@@ -316,7 +322,7 @@ function opHome(request as object) as object
     for each section in sections
         if section.kind = plexType then recent.append(plexCards("/library/sections/" + section.id + "/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30&includeGuids=1"))
     end for
-    if msHasSeerr(m.store)
+    if requestsOn()
         mine = []
         me = seerr("GET", "/auth/me")
         id = msText(msMap(me.data).id)
@@ -385,7 +391,8 @@ end function
 
 ' The request server can lag behind Plex, so its titles are checked against the library itself.
 sub markPlex(rows as object, plexType as string)
-    if not msHasPlex(m.store) then return
+    if not msHasPlex(m.store) or not msRowsNeedPlexMatch(rows) then return
+    changed = false
     number = "1"
     if plexType = "show" then number = "2"
     library = []
@@ -415,11 +422,13 @@ sub markPlex(rows as object, plexType as string)
                 if key <> invalid
                     card.ratingKey = key
                     card.badge = msBadge(card)
+                    changed = true
                 end if
             end if
         end for
     end for
-    publishRows(rows)
+    ' The rows were already published; only a new mark is worth drawing again.
+    if changed then publishRows(rows)
 end sub
 
 ' The playlist only answers one search at a time, so badges are added after the rows show.
@@ -529,7 +538,7 @@ function opCollection(request as object) as object
         end for
     end for
     others = []
-    if msHasSeerr(m.store)
+    if requestsOn()
         for each word in collection.keywords
             response = seerr("GET", "/search/keyword?query=" + msEncode(word))
             for each entry in msArray(msMap(response.data).results)
@@ -618,17 +627,19 @@ end function
 ' A title that came from the Plex watchlist stays only when the library or playlist holds it, so
 ' every card in the row can be played. The marks were added by the passes before this one.
 sub keepHeldWatch(rows as object)
+    changed = false
     for i = rows.count() - 1 to 0 step -1
         if rows[i].title = "Watchlist"
             kept = []
             for each card in rows[i].cards
                 if msText(card.plexWatch) = "" or msText(card.ratingKey) <> "" or msText(card.playlistId) <> "" then kept.push(card)
             end for
+            if kept.count() <> rows[i].cards.count() then changed = true
             rows[i].cards = kept
             if kept.count() = 0 then rows.delete(i)
         end if
     end for
-    publishRows(rows)
+    if changed then publishRows(rows)
 end sub
 
 ' Adds or removes one title on the Plex watchlist. The key is the catalog id when the card came
@@ -736,11 +747,12 @@ function opSearch(request as object) as object
     end for
     playlist = playlistCards(kind, query)
     others = []
-    if msHasSeerr(m.store) then others = seerrCards("/search?query=" + msEncode(query) + "&page=1", kind)
+    if requestsOn() then others = seerrCards("/search?query=" + msEncode(query) + "&page=1", kind)
     return {ok: true, cards: mergeCards([mine, playlist, others])}
 end function
 
 function opBrand(request as object) as object
+    if not requestsOn() then return {ok: true, cards: []}
     path = "/discover/movies/studio/"
     if request.kind = "series" then path = "/discover/tv/network/"
     cards = seerrCards(path + request.id.toStr() + "?page=1", request.kind)
@@ -766,13 +778,10 @@ function opTitle(request as object) as object
     end if
     if msHasSeerr(m.store)
         if card.tmdbId = ""
-            clean = msCleanTitle(card.title)
-            for each candidate in seerrCards("/search?query=" + msEncode(card.title) + "&page=1", card.kind)
-                if msCleanTitle(candidate.title) = clean and (card.year = 0 or candidate.year = card.year)
-                    card.tmdbId = candidate.tmdbId
-                    exit for
-                end if
-            end for
+            ' The same rule as every other match: a name needs its year, and a name two titles
+            ' share is left alone rather than guessed.
+            hit = msMatch(seerrCards("/search?query=" + msEncode(card.title) + "&page=1", card.kind), card)
+            if hit <> invalid then card.tmdbId = hit.tmdbId
         end if
         if card.tmdbId <> ""
             response = seerr("GET", "/" + mediaType + "/" + card.tmdbId)
@@ -827,6 +836,7 @@ function opTitle(request as object) as object
 end function
 
 function opRequestTitle(request as object) as object
+    if not requestsOn() then return {ok: false, message: ""}
     q = chr(34)
     mediaType = "movie"
     if request.kind = "series" then mediaType = "tv"

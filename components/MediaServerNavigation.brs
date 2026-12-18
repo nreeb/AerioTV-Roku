@@ -49,7 +49,7 @@ function openMediaHub(kind as string, open as string) as boolean
     for each entry in vodState(m.accountPreferences.vod)
         if entry.watchlist and not entry.hidden and (entry.kind = "movie" or entry.kind = "series") then saved.push(entry)
     end for
-    m.mediaHub.config = {kind: kind, open: open, xtream: xtream, baseUrl: m.baseUrl, apiKey: key, username: username, password: password, scope: m.accountIdentity, saved: saved, permissions: {movies: m.capabilities.movies = "allowed", series: m.capabilities.series = "allowed"}}
+    m.mediaHub.config = {kind: kind, open: open, xtream: xtream, baseUrl: m.baseUrl, apiKey: key, username: username, password: password, scope: m.accountIdentity, role: currentUserSettingsRole(), saved: saved, permissions: {movies: m.capabilities.movies = "allowed", series: m.capabilities.series = "allowed"}}
     m.mediaHub.active = true
     m.mediaHub.setFocus(true)
     return true
@@ -103,5 +103,24 @@ end sub
 
 sub onMediaReadyDue()
     if userProfileGateClosed() or not mediaHubAllowed() then return
-    m.top.findNode("mediaReady").callFunc("check")
+    watcher = m.top.findNode("mediaReady")
+    ' Nothing in the background while a video plays: live TV, the playlist's titles or Plex.
+    if mediaPlaybackBusy()
+        watcher.callFunc("later")
+        return
+    end if
+    watcher.callFunc("check")
 end sub
+
+function mediaPlaybackBusy() as boolean
+    states = []
+    if m.video <> invalid then states.push(textValue(m.video.state))
+    for each path in [["onDemandPlayer", "mediaVideo"], ["mediaHub", "player", "video"]]
+        node = m.top
+        for each id in path
+            if node <> invalid then node = node.findNode(id)
+        end for
+        if node <> invalid then states.push(textValue(node.state))
+    end for
+    return msPlaybackBusy(states)
+end function

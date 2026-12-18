@@ -4,6 +4,7 @@
     <field id="due" type="boolean" alwaysNotify="true" />
     <function name="check" />
     <function name="announce" />
+    <function name="later" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />

@@ -41,6 +41,8 @@ sub onActive()
     m.homeAge = {}
     m.libraries = {}
     m.shelfAge = {}
+    ' Download tags came from the last profile's requests; this one starts with none.
+    m.downloads = invalid
     m.quietHome = false
     m.newsClock.control = "start"
     m.saved = []
@@ -86,6 +88,7 @@ sub runTask(slot as string, request as object)
     end if
     m.generation++
     request.token = slot + ":" + m.generation.toStr()
+    request.role = msText(m.top.config.role)
     task = CreateObject("roSGNode", "MediaServerTask")
     tagTaskForCurrentUser(task)
     task.request = request
@@ -122,6 +125,11 @@ sub onXtreamIndex(event as object)
     end if
     nextXtreamIndex()
 end sub
+
+' One rule for every request prompt on these screens: a request server, and not a child.
+function requestsOn() as boolean
+    return msRequestsAllowed(msHasSeerr(m.store), msText(m.top.config.role))
+end function
 
 function playlistSource() as object
     config = m.top.config
@@ -280,7 +288,7 @@ sub showTiles()
     m.rows.visible = true
     content = CreateObject("roSGNode", "ContentNode")
     m.shownRows = []
-    for each row in msBrowseRows(m.kind, CreateObject("roDateTime").getMonth(), msHasSeerr(m.store))
+    for each row in msBrowseRows(m.kind, CreateObject("roDateTime").getMonth(), requestsOn())
         parent = content.createChild("ContentNode")
         parent.title = row.title
         for each card in row.cards
@@ -291,6 +299,8 @@ sub showTiles()
     m.rows.content = content
     if content.getChildCount() > 0
         m.status.text = ""
+    else if msHasSeerr(m.store)
+        m.status.text = "Nothing to browse here."
     else
         m.status.text = "Connect a request server in Setup to browse studios and networks."
     end if
@@ -625,17 +635,17 @@ sub drawTitleActions()
         end if
     end if
     label = msRequestLabel(card, result.seasons)
-    if label <> "" and msHasSeerr(m.store) then actions.push({label: label, id: "request"})
+    if label <> "" and requestsOn() then actions.push({label: label, id: "request"})
     label = "Add to Watchlist"
     if msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 or msText(card.plexWatch) <> "" then label = "Remove from Watchlist"
     actions.push({label: label, id: "watchlist"})
     if card.kind = "series" and card.ratingKey <> "" and result.episodes.count() > 0 then actions.push({label: "Episodes on Plex", id: "episodes"})
     if card.kind = "series" and card.playlistId <> "" then actions.push({label: "Episodes in Playlist", id: "playlistEpisodes"})
-    if resuming then actions.push({label: "Start Over", id: "restart"})
+    if resuming then actions.push({label: "Start Over from Plex", id: "restart"})
     ' A line under the page rather than a row in the list: there is nothing to press.
     line = msStatusLine(card)
     if line <> "" then m.pageNote.text = line
-    if card.kind = "series" and msHasSeerr(m.store)
+    if card.kind = "series" and requestsOn()
         for each season in result.seasons
             if season.requestable and msRequestLabel(card, result.seasons) <> "" then actions.push({label: "Request Season " + season.number.toStr(), id: "season", number: season.number})
         end for
@@ -741,6 +751,15 @@ end sub
 ' ---- Playback ----
 
 sub play(ratingKey as string, start as integer)
+    ' A For You refresh still running reads the whole Plex library; it waits until playback ends.
+    home = m.tasks.home
+    if home <> invalid
+        home.unobserveField("result")
+        home.unobserveField("partial")
+        home.cancelRequested = true
+        m.tasks.delete("home")
+        m.homeAge.delete(m.kind)
+    end if
     dismissReady(m.card)
     m.player.visible = true
     m.player.request = {ratingKey: ratingKey, start: start}
