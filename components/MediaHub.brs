@@ -155,8 +155,10 @@ sub onTaskPartial(event as object)
     if slot = "art" then addArt(data.art)
     if slot = "list" and data.cards <> invalid then onList({op: "collection", cards: data.cards})
     if slot <> "home" or m.quietHome then return
-    m.homeRows[m.kind] = data.rows
-    if m.sub = "foryou" then drawRows()
+    ' Rows belong to the tab the task was asked for, which may no longer be the open one.
+    kind = m.tasks.home.request.kind
+    m.homeRows[kind] = data.rows
+    if m.sub = "foryou" and kind = m.kind then drawRows()
 end sub
 
 sub onTaskResult(event as object)
@@ -165,9 +167,10 @@ sub onTaskResult(event as object)
     if slot = "" then return
     if slot = "home"
         m.store = msStoreRead()
-        m.homeRows[m.kind] = result.rows
+        kind = m.tasks.home.request.kind
+        m.homeRows[kind] = result.rows
         noteDownloads(result.rows)
-        if m.sub = "foryou" then drawRows()
+        if m.sub = "foryou" and kind = m.kind then drawRows()
         if msText(result.message) <> "" and m.store.notify then m.top.notice = result.message
     else if slot = "art"
         addArt(result.art)
