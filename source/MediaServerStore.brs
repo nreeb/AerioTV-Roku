@@ -14,6 +14,55 @@ sub msStoreOwner(identity as string)
     registry = CreateObject("roRegistrySection", "AerioTVMedia")
     registry.write("owner", owner)
     registry.flush()
+    msDropUnfinishedSignIn()
+end sub
+
+' What this Roku knows about the household as a whole, whoever is signed in.
+function msHousehold() as object
+    registry = CreateObject("roRegistrySection", "AerioTVMedia")
+    data = invalid
+    if registry.exists("household") then data = ParseJson(registry.read("household"))
+    if type(data) <> "roAssociativeArray" then data = {}
+    if type(data.dismissed) <> "roArray" then data.dismissed = []
+    return data
+end function
+
+sub msHouseholdWrite(changes as object)
+    data = msHousehold()
+    data.append(changes)
+    registry = CreateObject("roRegistrySection", "AerioTVMedia")
+    registry.write("household", FormatJson(data))
+    registry.flush()
+end sub
+
+' Ask a profile to sign in: accounts are separate and it is still on the shared one.
+function msPromptRule(separate as boolean, ownAccount as boolean, mainProfile as boolean, sharedSignIn as boolean, dismissed as boolean) as boolean
+    return separate and sharedSignIn and not ownAccount and not mainProfile and not dismissed
+end function
+
+function msAsksForPlex() as boolean
+    own = msOwnSection()
+    if own = "" then return false
+    household = msHousehold()
+    dismissed = false
+    for each name in household.dismissed
+        if name = own then dismissed = true
+    end for
+    return msPromptRule(household.separate = true, msStoreSection() = own, household.main = own, msStoreRead().plexToken <> "", dismissed)
+end function
+
+sub msDismissPlexPrompt()
+    household = msHousehold()
+    household.dismissed.push(msOwnSection())
+    msHouseholdWrite({dismissed: household.dismissed})
+end sub
+
+' A sign-in started from the card and given up: the profile goes back to the shared one.
+sub msDropUnfinishedSignIn()
+    own = msOwnSection()
+    if own = "" or msStoreSection() <> own then return
+    data = msStoreRead()
+    if data.pendingOwn = true and data.plexToken = "" then msStoreDropOwnAccount()
 end sub
 
 ' The active profile's own section name, whether or not it exists yet.
