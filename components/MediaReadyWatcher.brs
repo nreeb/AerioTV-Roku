@@ -16,6 +16,12 @@ sub onDue()
     m.top.due = true
 end sub
 
+' Something is playing: look again in a minute rather than ten, so the notice is not long late.
+sub later()
+    m.clock.duration = 60
+    m.clock.control = "start"
+end sub
+
 sub check()
     store = msStoreRead()
     if not store.notify or not msHasSeerr(store) then return

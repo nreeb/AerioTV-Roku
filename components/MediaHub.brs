@@ -749,6 +749,15 @@ end sub
 ' ---- Playback ----
 
 sub play(ratingKey as string, start as integer)
+    ' A For You refresh still running reads the whole Plex library; it waits until playback ends.
+    home = m.tasks.home
+    if home <> invalid
+        home.unobserveField("result")
+        home.unobserveField("partial")
+        home.cancelRequested = true
+        m.tasks.delete("home")
+        m.homeAge.delete(m.kind)
+    end if
     dismissReady(m.card)
     m.player.visible = true
     m.player.request = {ratingKey: ratingKey, start: start}

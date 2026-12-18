@@ -5,3 +5,12 @@
 function msRequestsAllowed(hasSeerr as boolean, role as string) as boolean
     return hasSeerr and lcase(role) <> "child"
 end function
+
+' Background media server work waits while any of these video states means something is on
+' screen and moving. Paused, stopped or finished video does not hold it.
+function msPlaybackBusy(states as object) as boolean
+    for each state in states
+        if state = "playing" or state = "buffering" then return true
+    end for
+    return false
+end function
