@@ -153,6 +153,7 @@ sub onTaskPartial(event as object)
     data = event.getData()
     slot = slotFor(data.token)
     if slot = "art" then addArt(data.art)
+    if slot = "list" and data.cards <> invalid then onList({op: "collection", cards: data.cards})
     if slot <> "home" or m.quietHome then return
     m.homeRows[m.kind] = data.rows
     if m.sub = "foryou" then drawRows()
