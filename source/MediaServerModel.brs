@@ -1,0 +1,480 @@
+' Media server (Plex) and request server (Overseerr/Jellyseerr) rules with no I/O.
+' Wording, badges and matching mirror the Android app.
+
+function msText(value as dynamic) as string
+    kind = type(value)
+    if kind = "String" or kind = "roString" then return value
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger" then return value.toStr()
+    if kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" then return int(value).toStr()
+    return ""
+end function
+
+function msNumber(value as dynamic) as integer
+    kind = type(value)
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger" then return int(value)
+    if kind = "String" or kind = "roString" then return value.toInt()
+    return 0
+end function
+
+function msArray(value as dynamic) as object
+    if type(value) = "roArray" then return value
+    return []
+end function
+
+function msMap(value as dynamic) as object
+    if type(value) = "roAssociativeArray" then return value
+    return {}
+end function
+
+' Seconds, the unit Video nodes use.
+function msSeconds(milliseconds as dynamic) as integer
+    kind = type(milliseconds)
+    if kind = "String" or kind = "roString" then return int(val(milliseconds) / 1000)
+    if kind = "<uninitialized>" or kind = "Invalid" or kind = "roInvalid" then return 0
+    return int(milliseconds / 1000)
+end function
+
+' A name reduced to what two catalogs agree on: no quality or language prefix, year, or punctuation.
+function msCleanTitle(raw as string) as string
+    text = lcase(raw)
+    text = CreateObject("roRegex", "^\s*[a-z0-9]{2,4}\s*(\||:| - )\s*", "").replace(text, "")
+    text = CreateObject("roRegex", "[\(\[][^\)\]]*[\)\]]", "").replaceAll(text, " ")
+    text = CreateObject("roRegex", "\s[-|]\s*(19|20)[0-9]{2}\s*$", "").replace(text, "")
+    text = CreateObject("roRegex", "&", "").replaceAll(text, " and ")
+    text = CreateObject("roRegex", "[^a-z0-9\x80-\xff]+", "").replaceAll(text, "")
+    return text
+end function
+
+' The same title: by TMDB id when both have one, else by name when the years do not differ.
+function msSameTitle(left as object, right as object) as boolean
+    if msText(left.tmdbId) <> "" and msText(right.tmdbId) <> ""
+        return msText(left.tmdbId) = msText(right.tmdbId)
+    end if
+    if msCleanTitle(msText(left.title)) <> msCleanTitle(msText(right.title)) then return false
+    return msNumber(left.year) = msNumber(right.year)
+end function
+
+function msMatch(items as object, wanted as object) as dynamic
+    for each item in items
+        if msText(item.tmdbId) <> "" and msText(item.tmdbId) = msText(wanted.tmdbId) then return item
+    end for
+    ' Then name and year, unless the ids show the name covers more than one film.
+    year = msNumber(wanted.year)
+    if year = 0 then return invalid
+    name = msCleanTitle(msText(wanted.title))
+    mine = msText(wanted.tmdbId)
+    first = invalid
+    seen = ""
+    for each item in items
+        if msCleanTitle(msText(item.title)) = name and msNumber(item.year) = year
+            id = msText(item.tmdbId)
+            if id <> ""
+                if mine <> "" and id <> mine then return invalid
+                if seen <> "" and id <> seen then return invalid
+                seen = id
+            end if
+            if first = invalid then first = item
+        end if
+    end for
+    return first
+end function
+
+' One title, whichever server it came from.
+function msCard(values as object) as object
+    card = {key: "", kind: "movie", title: "", year: 0, tmdbId: "", poster: "", overview: "", ratingKey: "", playlistId: "", status: 0, downloading: false, percent: -1, badge: "", progress: 0.0, subtitle: ""}
+    card.append(values)
+    if card.key = ""
+        if card.tmdbId <> ""
+            card.key = card.kind + ":" + card.tmdbId
+        else if card.ratingKey <> ""
+            card.key = "plex:" + card.ratingKey
+        else
+            card.key = "playlist:" + card.playlistId
+        end if
+    end if
+    return card
+end function
+
+' Request server media status: 2 pending, 3 processing, 4 partly available, 5 available, 6 blocklisted, 7 deleted.
+function msBadge(card as object) as string
+    status = msNumber(card.status)
+    ' A title on its way says how far it is, wherever else it can already be played.
+    if msDownloadTag(card) <> "" then return msDownloadTag(card)
+    ' Where it can be played from comes first, named the same way everywhere.
+    onPlex = status = 5 or status = 4 or msText(card.ratingKey) <> ""
+    if msText(card.playlistId) <> ""
+        if onPlex then return "Plex + Playlist"
+        return "In Playlist"
+    end if
+    if status = 4 then return "Partly on Plex"
+    if onPlex then return "On Plex"
+    if status = 2 then return "Requested"
+    if status = 3 then return "Requested"
+    if status = 6 then return ""
+    if msText(card.tmdbId) <> "" then return "Request"
+    return ""
+end function
+
+function msBadgeColor(badge as string) as string
+    if badge = "Request" then return "0x3B9BFFFF"
+    if badge = "Requested" then return "0xFFB020FF"
+    if instr(1, badge, "Downloading") = 1 then return "0x8B5CF6FF"
+    if badge = "In Playlist" then return "0x0FB5AEFF"
+    if instr(1, badge, "Plex") > 0 then return "0x22A861FF"
+    return "0x2A2F3AFF"
+end function
+
+' "Downloading 31%" while the request server is fetching the title, else "".
+function msDownloadTag(card as object) as string
+    if msNumber(card.status) <> 3 or card.downloading <> true then return ""
+    if msNumber(card.percent) >= 0 then return "Downloading " + msNumber(card.percent).toStr() + "%"
+    return "Downloading"
+end function
+
+' Matches a library card, which carries no request state, to a requested one.
+function msDownloadKey(card as object) as string
+    return msText(card.kind) + "|" + msCleanTitle(msText(card.title)) + "|" + msNumber(card.year).toStr()
+end function
+
+' The request button on a title page, or "" when there is nothing to ask for.
+function msRequestLabel(card as object, seasons as object) as string
+    if msText(card.tmdbId) = "" then return ""
+    status = msNumber(card.status)
+    if card.kind = "series"
+        missing = 0
+        for each season in seasons
+            if season.requestable then missing++
+        end for
+        if missing = 0 then return ""
+        if missing = seasons.count() then return "Request All Seasons"
+        return "Request Missing Seasons"
+    end if
+    if msText(card.ratingKey) <> "" then return ""
+    ' With the playlist already playing it, the ask is to have it on Plex too.
+    if status = 0 or status = 1 or status = 7
+        if msText(card.playlistId) <> "" then return "Get on Plex"
+        return "Request"
+    end if
+    return ""
+end function
+
+' A title page's badges: where it plays from, then how a request stands. The names match the posters.
+function msPageBadges(card as object) as object
+    badges = []
+    status = msNumber(card.status)
+    onPlex = status = 5 or status = 4 or msText(card.ratingKey) <> ""
+    if msText(card.playlistId) <> ""
+        if onPlex then badges.push("Plex + Playlist") else badges.push("In Playlist")
+    else if status = 4
+        badges.push("Partly on Plex")
+    else if onPlex
+        badges.push("On Plex")
+    else if msText(card.tmdbId) <> "" and (status = 0 or status = 1 or status = 7)
+        badges.push("Not on Plex yet")
+    end if
+    tag = msDownloadTag(card)
+    if tag <> ""
+        badges.push(tag)
+    else if status = 2 or status = 3
+        badges.push("Requested")
+    end if
+    return badges
+end function
+
+' "42 min left" or "1h 5m left" on a part-watched title, in seconds; "" when the length is unknown.
+function msTimeLeft(offset as dynamic, duration as dynamic) as string
+    position = msNumber(offset)
+    length = msNumber(duration)
+    if length <= 0 or position <= 0 or position >= length then return ""
+    minutes = int((length - position + 59) / 60)
+    if minutes < 1 then minutes = 1
+    if minutes >= 60 then return int(minutes / 60).toStr() + "h " + (minutes mod 60).toStr() + "m left"
+    return minutes.toStr() + " min left"
+end function
+
+function msStatusLine(card as object) as string
+    status = msNumber(card.status)
+    if status = 2 then return "Requested"
+    if status = 3
+        tag = msDownloadTag(card)
+        if tag <> "" then return "Downloading to Plex" + mid(tag, 12)
+        return "Requested"
+    end if
+    if status = 5 and msText(card.ratingKey) = "" then return "On the request server. It will show up in Plex soon."
+    return ""
+end function
+
+' ---- Plex ----
+
+function msPlexPin(body as dynamic) as dynamic
+    data = msMap(body)
+    if msText(data.id) = "" or msText(data.code) = "" then return invalid
+    return {id: msText(data.id), code: msText(data.code)}
+end function
+
+function msPlexServers(body as dynamic) as object
+    out = []
+    for each entry in msArray(body)
+        if instr(1, "," + msText(entry.provides) + ",", ",server,") > 0 and msText(entry.accessToken) <> ""
+            connections = []
+            ' Home addresses first, then direct remote ones, then Plex's relay.
+            for rank = 0 to 2
+                for each c in msArray(entry.connections)
+                    own = 1
+                    if c.local = true then own = 0
+                    if c.relay = true then own = 2
+                    if own = rank and left(msText(c.uri), 4) = "http" then connections.push({uri: msText(c.uri), local: c.local = true, relay: c.relay = true})
+                end for
+            end for
+            if connections.count() > 0 then out.push({id: msText(entry.clientIdentifier), name: msText(entry.name), token: msText(entry.accessToken), owned: entry.owned = true, connections: connections})
+        end if
+    end for
+    return out
+end function
+
+function msPlexSections(body as dynamic) as object
+    out = []
+    for each entry in msArray(msMap(msMap(body).MediaContainer).Directory)
+        kind = msText(entry.type)
+        if kind = "movie" or kind = "show" then out.push({id: msText(entry.key), title: msText(entry.title), kind: kind})
+    end for
+    return out
+end function
+
+function msPlexTmdbId(item as object) as string
+    for each field in [item.Guid, item.guid]
+        if type(field) = "roArray"
+            for each entry in field
+                id = msText(msMap(entry).id)
+                if left(id, 7) = "tmdb://" then return mid(id, 8)
+            end for
+        end if
+    end for
+    return ""
+end function
+
+function msPlexPlayable(media as object, part as object) as boolean
+    container = lcase(msText(part.container))
+    if container = "" then container = lcase(msText(media.container))
+    video = lcase(msText(media.videoCodec))
+    audio = lcase(msText(media.audioCodec))
+    if instr(1, ",mp4,mkv,mov,m4v,", "," + container + ",") = 0 then return false
+    if instr(1, ",h264,hevc,vp9,av1,", "," + video + ",") = 0 then return false
+    return instr(1, ",aac,ac3,eac3,mp3,flac,alac,opus,", "," + audio + ",") > 0
+end function
+
+function msPlexItem(raw as dynamic) as dynamic
+    item = msMap(raw)
+    plexType = msText(item.type)
+    if msText(item.ratingKey) = "" then return invalid
+    if plexType <> "movie" and plexType <> "show" and plexType <> "episode" and plexType <> "season" then return invalid
+    media = msMap(msArray(item.Media)[0])
+    part = msMap(msArray(media.Part)[0])
+    out = {ratingKey: msText(item.ratingKey), plexType: plexType, title: msText(item.title), year: msNumber(item.year), tmdbId: msPlexTmdbId(item), overview: msText(item.summary), thumb: msText(item.thumb), viewOffset: msSeconds(item.viewOffset), viewCount: msNumber(item.viewCount), duration: msSeconds(item.duration), partKey: msText(part.key), direct: msPlexPlayable(media, part), season: msNumber(item.parentIndex), episode: msNumber(item.index), showKey: msText(item.grandparentRatingKey), showTitle: msText(item.grandparentTitle), showThumb: msText(item.grandparentThumb)}
+    out.intro = invalid
+    for each marker in msArray(item.Marker)
+        if msText(marker.type) = "intro" then out.intro = {start: msSeconds(marker.startTimeOffset), finish: msSeconds(marker.endTimeOffset)}
+    end for
+    return out
+end function
+
+function msPlexItems(body as dynamic) as object
+    out = []
+    for each raw in msArray(msMap(msMap(body).MediaContainer).Metadata)
+        item = msPlexItem(raw)
+        if item <> invalid then out.push(item)
+    end for
+    return out
+end function
+
+function msEncode(value as string) as string
+    ' Also used on the render thread, where roUrlTransfer is not allowed.
+    return value.encodeUriComponent()
+end function
+
+function msPlexPoster(uri as string, token as string, thumb as string) as string
+    if thumb = "" or uri = "" then return ""
+    return uri + "/photo/:/transcode?width=240&height=360&minSize=1&url=" + msEncode(thumb) + "&X-Plex-Token=" + msEncode(token)
+end function
+
+' An episode stands for its show on a poster row.
+function msPlexCard(item as object, server as object) as object
+    values = {ratingKey: item.ratingKey, title: item.title, year: item.year, tmdbId: item.tmdbId, overview: item.overview, poster: msPlexPoster(msText(server.uri), msText(server.token), item.thumb)}
+    if item.plexType = "show" then values.kind = "series"
+    if item.plexType = "episode" or item.plexType = "season"
+        values.kind = "series"
+        values.ratingKey = item.showKey
+        values.tmdbId = ""
+        values.year = 0
+        values.title = item.showTitle
+        values.poster = msPlexPoster(msText(server.uri), msText(server.token), item.showThumb)
+        if item.plexType = "episode" then values.subtitle = "S" + item.season.toStr() + " E" + item.episode.toStr()
+    end if
+    card = msCard(values)
+    if item.duration > 0 and item.viewOffset > 0 then card.progress = item.viewOffset / item.duration
+    return card
+end function
+
+' The episode a show's Play button starts.
+function msNextEpisode(episodes as object) as dynamic
+    if episodes.count() = 0 then return invalid
+    for each e in episodes
+        if e.viewOffset > 0 and e.viewCount = 0 then return e
+    end for
+    lastWatched = -1
+    for i = 0 to episodes.count() - 1
+        if episodes[i].viewCount > 0 then lastWatched = i
+    end for
+    for i = lastWatched + 1 to episodes.count() - 1
+        if episodes[i].viewCount = 0 then return episodes[i]
+    end for
+    return episodes[0]
+end function
+
+' ---- Request server ----
+
+function msSeerrPercent(media as object) as integer
+    size = 0.0
+    remaining = 0.0
+    for each file in msArray(media.downloadStatus)
+        size += msNumber(file.size) / 1.0
+        remaining += msNumber(file.sizeLeft) / 1.0
+    end for
+    if size <= 0 then return -1
+    return int(100 * (size - remaining) / size)
+end function
+
+function msSeerrCard(raw as dynamic, forced = "" as string) as dynamic
+    o = msMap(raw)
+    mediaType = forced
+    if mediaType = "" then mediaType = msText(o.mediaType)
+    if mediaType <> "movie" and mediaType <> "tv" then return invalid
+    title = msText(o.title)
+    date = msText(o.releaseDate)
+    if mediaType = "tv"
+        title = msText(o.name)
+        date = msText(o.firstAirDate)
+    end if
+    if title = "" or msText(o.id) = "" then return invalid
+    media = msMap(o.mediaInfo)
+    poster = ""
+    if msText(o.posterPath) <> "" then poster = "https://image.tmdb.org/t/p/w342" + msText(o.posterPath)
+    kind = "movie"
+    if mediaType = "tv" then kind = "series"
+    percent = msSeerrPercent(media)
+    card = msCard({kind: kind, tmdbId: msText(o.id), title: title, year: msNumber(left(date, 4)), poster: poster, overview: msText(o.overview), status: msNumber(media.status), downloading: percent >= 0, percent: percent, ratingKey: msText(media.ratingKey)})
+    card.badge = msBadge(card)
+    return card
+end function
+
+function msSeerrPage(body as dynamic, kind as string) as object
+    out = []
+    for each raw in msArray(msMap(body).results)
+        card = msSeerrCard(raw)
+        if card <> invalid
+            if kind = "" or card.kind = kind then out.push(card)
+        end if
+    end for
+    return out
+end function
+
+function msSeerrSeasons(show as dynamic) as object
+    o = msMap(show)
+    media = msMap(o.mediaInfo)
+    states = {}
+    for each s in msArray(media.seasons)
+        states["s" + msText(s.seasonNumber)] = msNumber(s.status)
+    end for
+    asked = {}
+    for each request in msArray(media.requests)
+        ' A declined request (3) leaves its seasons open to ask for again.
+        if msNumber(request.status) <> 3
+            for each s in msArray(request.seasons)
+                asked["s" + msText(s.seasonNumber)] = true
+            end for
+        end if
+    end for
+    out = []
+    for each s in msArray(o.seasons)
+        number = msNumber(s.seasonNumber)
+        if number > 0
+            key = "s" + number.toStr()
+            state = 0
+            if states[key] <> invalid then state = states[key]
+            available = state = 5
+            requested = not available and state <> 7 and (asked[key] = true or state = 2 or state = 3)
+            out.push({number: number, available: available, requested: requested, requestable: not available and not requested})
+        end if
+    end for
+    return out
+end function
+
+' The studio and network rows.
+function msBrands(kind as string) as object
+    if kind = "movie" then return [{id: 2, label: "Disney"}, {id: 3, label: "Pixar"}, {id: 420, label: "Marvel"}, {id: 1, label: "Lucasfilm"}, {id: 174, label: "Warner Bros."}, {id: 33, label: "Universal"}, {id: 4, label: "Paramount"}, {id: 41077, label: "A24"}]
+    return [{id: 213, label: "Netflix"}, {id: 49, label: "HBO"}, {id: 2552, label: "Apple TV+"}, {id: 2739, label: "Disney+"}, {id: 1024, label: "Prime Video"}, {id: 453, label: "Hulu"}, {id: 4330, label: "Paramount+"}]
+end function
+
+function msSeerrAddress(raw as string) as string
+    text = raw.trim()
+    if text = "" then return ""
+    if instr(1, text, "://") = 0 then text = "http://" + text
+    if not CreateObject("roRegex", "^https?://[^/?#\s@]+(/[^?#\s]*)?$", "i").isMatch(text) then return ""
+    while right(text, 1) = "/"
+        text = left(text, len(text) - 1)
+    end while
+    if lcase(right(text, 7)) = "/api/v1" then text = left(text, len(text) - 7)
+    return text
+end function
+
+function msSessionCookie(headers as object) as string
+    for each header in headers
+        for each name in header
+            if lcase(name) = "set-cookie"
+                first = msText(header[name]).split(";")[0]
+                if instr(1, first, "connect.sid=") = 1 then return first
+            end if
+        end for
+    end for
+    return ""
+end function
+
+' ---- Quality ----
+
+function msQualities() as object
+    return [{kbps: 0, label: "Original"}, {kbps: 8000, label: "High (8 Mbps)"}, {kbps: 4000, label: "Medium (4 Mbps)"}, {kbps: 1500, label: "Low (1.5 Mbps)"}]
+end function
+
+function msStallWatch() as object
+    return {stalls: [], since: -1, played: false, ignoreUntil: 0}
+end function
+
+sub msStallReset(w as object, now as integer)
+    w.stalls = []
+    w.since = -1
+    w.ignoreUntil = now + 8
+end sub
+
+' Call about once a second. True once when the quality should drop: repeated stalls, or one long one.
+function msStallTick(w as object, now as integer, buffering as boolean, wantsToPlay as boolean) as boolean
+    if not buffering or not wantsToPlay
+        if not buffering and wantsToPlay then w.played = true
+        w.since = -1
+        return false
+    end if
+    if w.since < 0
+        w.since = now
+        if w.played and now >= w.ignoreUntil then w.stalls.push(now)
+    end if
+    while w.stalls.count() > 0
+        if now - w.stalls[0] <= 120 then exit while
+        w.stalls.shift()
+    end while
+    began = w.since
+    if w.ignoreUntil > began then began = w.ignoreUntil
+    limit = 25
+    if w.played then limit = 12
+    if w.stalls.count() < 3 and now - began < limit then return false
+    msStallReset(w, now)
+    return true
+end function
