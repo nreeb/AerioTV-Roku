@@ -28,6 +28,43 @@ function msCollection(id as string) as dynamic
     return invalid
 end function
 
+' The holiday collection in season this month, or invalid outside every holiday.
+function msSeasonCollection(month as integer) as dynamic
+    for each collection in msCollections(month)
+        for each inMonth in collection.months
+            if inMonth = month then return collection
+        end for
+    end for
+    return invalid
+end function
+
+' The Browse view, the same on every AerioTV app: holiday collections first for movies, the one in
+' season marked, then the studios; the networks for shows. Studios and networks come from the
+' request server, so they need one.
+function msBrowseRows(kind as string, month as integer, hasRequests as boolean) as object
+    rows = []
+    if kind = "movie"
+        season = msSeasonCollection(month)
+        cards = []
+        for each collection in msCollections(month)
+            badge = ""
+            if season <> invalid and collection.id = season.id then badge = "This season"
+            cards.push(msCard({kind: "collection", title: collection.label, key: "collection:" + collection.id, ratingKey: collection.id, badge: badge}))
+        end for
+        rows.push({title: "Collections", cards: cards})
+    end if
+    if hasRequests
+        title = "Studios"
+        if kind = "series" then title = "Networks"
+        cards = []
+        for each brand in msBrands(kind)
+            cards.push(msCard({kind: "brand", title: brand.label, key: "brand:" + brand.id.toStr(), ratingKey: brand.id.toStr()}))
+        end for
+        rows.push({title: title, cards: cards})
+    end if
+    return rows
+end function
+
 ' Whole words, a plural "s" allowed.
 function msCollectionMatches(collection as object, title as string) as boolean
     return CreateObject("roRegex", "\b(?:" + collection.words + ")s?\b", "i").isMatch(title)

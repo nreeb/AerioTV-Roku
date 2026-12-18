@@ -186,13 +186,18 @@ sub showBrowse()
     m.kinds.callFunc("configureNavigation")
     m.kinds.selected = m.kind
     drawSubs()
-    if m.sub = "foryou" then showForYou() else showLibrary()
+    showSub()
 end sub
 
 sub drawSubs()
     search = "Search"
     if m.query <> "" then search = "Clear Search"
-    items = [{id: "foryou", label: "For You", enabled: true}, {id: "library", label: "Library", enabled: true}, {id: "search", label: search, enabled: true}]
+    items = [{id: "foryou", label: "For You", enabled: true}, {id: "library", label: "Library", enabled: true}, {id: "browse", label: "Browse", enabled: true}]
+    ' The holiday in season, one press away.
+    season = invalid
+    if m.kind = "movie" then season = msSeasonCollection(CreateObject("roDateTime").getMonth())
+    if season <> invalid then items.push({id: "season", label: season.label, enabled: true})
+    items.push({id: "search", label: search, enabled: true})
     if m.top.config.xtream = true or msText(m.top.config.apiKey) <> "" then items.push({id: "playlist", label: "Playlist", enabled: true})
     items.push({id: "setup", label: "Setup", enabled: true})
     if msAsksForPlex()
@@ -258,6 +263,40 @@ function cardNode(parent as object, card as object) as object
     return node
 end function
 
+' The view picked in the row under Movies and TV Shows.
+sub showSub()
+    if m.sub = "foryou"
+        showForYou()
+    else if m.sub = "browse"
+        showTiles()
+    else
+        showLibrary()
+    end if
+end sub
+
+' Browse: holiday collections, studios and networks as tiles. Picking one opens it in Library.
+sub showTiles()
+    m.grid.visible = false
+    m.rows.visible = true
+    content = CreateObject("roSGNode", "ContentNode")
+    m.shownRows = []
+    for each row in msBrowseRows(m.kind, CreateObject("roDateTime").getMonth(), msHasSeerr(m.store))
+        parent = content.createChild("ContentNode")
+        parent.title = row.title
+        for each card in row.cards
+            cardNode(parent, card)
+        end for
+        m.shownRows.push(row.cards)
+    end for
+    m.rows.content = content
+    if content.getChildCount() > 0
+        m.status.text = ""
+    else
+        m.status.text = "Connect a request server in Setup to browse studios and networks."
+    end if
+    focusContent()
+end sub
+
 sub drawRows()
     if m.view <> "browse" or m.sub <> "foryou" then return
     rows = m.homeRows[m.kind]
@@ -273,19 +312,6 @@ sub drawRows()
         end for
         m.shownRows.push(row.cards)
     end for
-    if msHasSeerr(m.store) and rows.count() > 0
-        title = "Studios"
-        if m.kind = "series" then title = "Networks"
-        parent = content.createChild("ContentNode")
-        parent.title = title
-        cards = []
-        for each brand in msBrands(m.kind)
-            card = msCard({kind: "brand", title: brand.label, key: "brand:" + brand.id.toStr(), ratingKey: brand.id.toStr()})
-            cards.push(card)
-            cardNode(parent, card)
-        end for
-        m.shownRows.push(cards)
-    end if
     hadFocus = m.rows.hasFocus()
     m.rows.content = content
     if focused <> invalid and focused.count() = 2 and focused[0] >= 0 and focused[0] < m.shownRows.count() then m.rows.jumpToRowItem = focused
@@ -414,6 +440,9 @@ sub onSub()
         m.top.playlistRequested = {kind: m.kind, id: "", query: ""}
     else if choice = "setup"
         showSettings()
+    else if choice = "season"
+        season = msSeasonCollection(CreateObject("roDateTime").getMonth())
+        if season <> invalid then openCard(msCard({kind: "collection", title: season.label, key: "collection:" + season.id, ratingKey: season.id}))
     else if choice = "search"
         if m.query <> ""
             ' Clear Search also drops a picked collection, studio or network.
@@ -429,7 +458,7 @@ sub onSub()
         m.sub = choice
         m.query = ""
         drawSubs()
-        if choice = "foryou" then showForYou() else showLibrary()
+        showSub()
     end if
 end sub
 
