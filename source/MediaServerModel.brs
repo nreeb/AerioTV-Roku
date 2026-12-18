@@ -513,3 +513,13 @@ function msRatingValue(value as dynamic) as float
     if t = "roInteger" or t = "Integer" or t = "roFloat" or t = "Float" or t = "roDouble" or t = "Double" or t = "LongInteger" then return value * 1.0
     return 0.0
 end function
+
+' A Browse tile's tint, picked by name so a tile keeps its color: the other AerioTV apps' eight.
+function msTileHue(name as string) as string
+    hues = ["0x7A2E2EFF", "0x2E5A7AFF", "0x5A3E7AFF", "0x2E6A55FF", "0x7A5A2EFF", "0x3E4D7AFF", "0x6E3E5EFF", "0x3E6E6EFF"]
+    sum = 0
+    for i = 1 to len(name)
+        sum = (sum * 31 + asc(mid(name, i, 1))) mod 1000003
+    end for
+    return hues[sum mod hues.count()]
+end function

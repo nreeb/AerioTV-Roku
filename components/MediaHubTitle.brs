@@ -166,6 +166,7 @@ function moreItems() as object
             exit for
         end if
     end for
+    if msNumber(m.details.requestEnded) = 1 then items.push({id: "dismissRequest", label: "Remove from My Requests"})
     return items
 end function
 
@@ -226,6 +227,10 @@ sub onTitleMore(item as object)
     else if item.id = "dismiss"
         dismissReady(card)
         drawTitleButtons()
+    else if item.id = "dismissRequest"
+        m.store = msStoreWrite({board: msRequestDismiss(msStoreRead().board, card)})
+        m.homeRows = {}
+        m.titleNote.text = "Removed from My Requests."
     else if item.id = "watched" or item.id = "unwatched"
         runTask("mark", {op: "plexMark", mark: item.id, ratingKey: item.ratingKey})
     else if item.id = "episodeStart"

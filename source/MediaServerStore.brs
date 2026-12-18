@@ -91,6 +91,8 @@ function msStoreRead() as object
     if type(data.watchlist) <> "roArray" then data.watchlist = []
     if type(data.board) <> "roAssociativeArray" then data.board = {}
     if data.notify = invalid then data.notify = true
+    ' Setup's "Update Plex from playlist playback", on unless turned off.
+    if data.playlistWatch = invalid then data.playlistWatch = true
     return data
 end function
 

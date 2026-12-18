@@ -10,6 +10,17 @@ function msArtBackdropBase() as string
     return "https://image.tmdb.org/t/p/w780"
 end function
 
+' A studio's or network's logo drawn in white, as the other AerioTV apps draw them, through TMDB's own
+' image filter (Roku can only darken a picture, not lighten it). Warner Bros. and ABC are solid shapes
+' that would turn into a blank plate, so they keep their colors.
+function msArtWhite(url as dynamic, key as string) as dynamic
+    if type(url) <> "roString" and type(url) <> "String" then return url
+    if left(key, 6) <> "brand:" or key = "brand:studio:174" or key = "brand:network:2" then return url
+    plain = msArtLogoBase() + "/"
+    if left(url, len(plain)) <> plain then return url
+    return msArtLogoBase() + "_filter(duotone,ffffff,ffffff)/" + mid(url, len(plain) + 1)
+end function
+
 ' The tile's key: "brand:studio:2", "brand:network:213" or "collection:christmas", else "".
 function msArtKey(card as object, mediaKind as string) as string
     if card.kind = "collection" then return "collection:" + msText(card.ratingKey)
@@ -74,7 +85,8 @@ function msArtApply(rows as object, art as object, mediaKind as string) as objec
     for each row in rows
         cards = []
         for each card in row.cards
-            url = art[msArtKey(card, mediaKind)]
+            key = msArtKey(card, mediaKind)
+            url = msArtWhite(art[key], key)
             if url <> invalid and url <> ""
                 copy = {}
                 copy.append(card)

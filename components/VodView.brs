@@ -421,7 +421,13 @@ sub onVodLoaded(event as object)
         if type(m.top.permissions) = "roAssociativeArray"
             if m.top.permissions.level >= 10 and m.detail.kind <> "series" and textValue(m.top.config.providerType) <> "xtream"
                 menu.actions.push("versions")
-                menu.buttons.push("Choose source version")
+                ' Named as Android TV names it: "Version: Auto" or the chosen provider's copy.
+                version = "Auto"
+                if textValue(entry.relationId) <> ""
+                    version = "Chosen source"
+                    if m.versionNames <> invalid and textValue(m.versionNames[textValue(entry.relationId)]) <> "" then version = m.versionNames[textValue(entry.relationId)]
+                end if
+                menu.buttons.push("Version: " + version)
                 if textValue(entry.relationId) <> ""
                     menu.actions.push("autoSource")
                     menu.buttons.push("Use Auto source")
@@ -1164,6 +1170,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
             enterDiscovery("person", m.discoveryAnchor, m.items[m.index].id)
         else if m.shelf = "versions"
             m.relationId = m.items[m.index].id
+            if m.versionNames = invalid then m.versionNames = {}
+            m.versionNames[m.relationId] = textValue(m.items[m.index].sourceName)
             itemId = m.versionItem.id
             m.versionFor = itemId
             restoreVersionPage()

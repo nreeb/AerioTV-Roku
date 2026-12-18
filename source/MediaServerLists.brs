@@ -275,3 +275,23 @@ function msMergeStep(merge as object, all as object, limit = 60 as integer) as i
     end while
     return added
 end function
+
+' The board key a request goes by: "movie:603" or "series:1399".
+function msRequestKey(card as object) as string
+    return msText(card.kind) + ":" + msText(card.tmdbId)
+end function
+
+' Clears a declined or failed request from My Requests, as Android TV's Remove from My Requests does.
+function msRequestDismiss(board as dynamic, card as object) as object
+    old = msMap(board)
+    key = msRequestKey(card)
+    dismissed = []
+    for each entry in msArray(old.dismissed)
+        if entry <> key then dismissed.push(entry)
+    end for
+    dismissed.push(key)
+    while dismissed.count() > 60
+        dismissed.shift()
+    end while
+    return {waiting: msArray(old.waiting), ready: msArray(old.ready), dismissed: dismissed}
+end function
