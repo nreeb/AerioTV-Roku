@@ -14,3 +14,14 @@ function msPlaybackBusy(states as object) as boolean
     end for
     return false
 end function
+
+' True when a card on a row has nothing yet saying it is on Plex and could be matched to the
+' library, by TMDB id or by name and year. With none, the whole-library read is skipped.
+function msRowsNeedPlexMatch(rows as object) as boolean
+    for each row in rows
+        for each card in row.cards
+            if msText(card.ratingKey) = "" and (msText(card.tmdbId) <> "" or msNumber(card.year) > 0) then return true
+        end for
+    end for
+    return false
+end function

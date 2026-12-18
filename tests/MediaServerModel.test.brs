@@ -53,6 +53,17 @@ sub rulesTests()
     ' Background work waits while a video plays or buffers, not while one is paused or stopped.
     if not msPlaybackBusy(["stopped", "playing"]) or not msPlaybackBusy(["buffering"]) then stop
     if msPlaybackBusy(["paused", "stopped", "finished", "", "none"]) or msPlaybackBusy([]) then stop
+    ' The library is read only when a card could still gain a Plex mark.
+    onPlex = [{title: "R", cards: [msCard({title: "A", ratingKey: "1", year: 2001})]}]
+    if msRowsNeedPlexMatch(onPlex) or msRowsNeedPlexMatch([]) then stop
+    if msRowsNeedPlexMatch([{title: "R", cards: [msCard({title: "No year", playlistId: "4"})]}]) then stop
+    if not msRowsNeedPlexMatch([{title: "R", cards: [msCard({title: "B", tmdbId: "9"})]}]) then stop
+    if not msRowsNeedPlexMatch([{title: "R", cards: [msCard({title: "C", year: 1999, playlistId: "4"})]}]) then stop
+    ' A title page's lookup by name follows the same ambiguity rule as the full match.
+    twins = [msCard({title: "Heat", year: 1995, tmdbId: "949"}), msCard({title: "Heat", year: 1995, tmdbId: "950"})]
+    if msMatch(twins, msCard({title: "Heat", year: 1995})) <> invalid then stop
+    if msMatch([twins[0]], msCard({title: "Heat", year: 0})) <> invalid then stop
+    if msMatch([twins[0]], msCard({title: "Heat", year: 1995})).tmdbId <> "949" then stop
 end sub
 
 sub listTests()
