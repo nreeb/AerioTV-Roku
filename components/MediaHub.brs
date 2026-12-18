@@ -152,6 +152,7 @@ sub onTaskResult(event as object)
     if slot = "home"
         m.store = msStoreRead()
         m.homeRows[m.kind] = result.rows
+        noteDownloads(result.rows)
         if m.sub = "foryou" then drawRows()
         if msText(result.message) <> "" and m.store.notify then m.top.notice = result.message
     else if slot = "list"
@@ -223,11 +224,33 @@ sub onNewsTick()
     askForHome()
 end sub
 
+' What "My Requests" says is coming down, so library cards for those titles can say it too.
+sub noteDownloads(rows as object)
+    for each row in msArray(rows)
+        if row.title = "My Requests"
+            if m.downloads = invalid then m.downloads = {}
+            for each card in msArray(row.cards)
+                key = msDownloadKey(card)
+                tag = msDownloadTag(card)
+                if tag <> "" then m.downloads[key] = tag else m.downloads.delete(key)
+            end for
+        end if
+    end for
+end sub
+
 function cardNode(parent as object, card as object) as object
     node = parent.createChild("ContentNode")
     headers = {}
     if card.playlistId <> "" then headers = dispatcharrRequestHeaders(msText(m.top.config.apiKey), msText(m.global.authHeaderMode), msText(m.global.httpUserAgent))
-    node.addFields({card: card, headers: headers})
+    shown = card
+    tag = invalid
+    if m.downloads <> invalid then tag = m.downloads[msDownloadKey(card)]
+    if tag <> invalid
+        shown = {}
+        shown.append(card)
+        shown.badge = tag
+    end if
+    node.addFields({card: shown, headers: headers})
     return node
 end function
 
@@ -530,8 +553,9 @@ sub drawTitleActions()
     if card.kind = "series" and card.playlistId <> "" then actions.push({label: "Episodes in Playlist", id: "playlistEpisodes"})
     label = msRequestLabel(card, result.seasons)
     if label <> "" and msHasSeerr(m.store) then actions.push({label: label, id: "request"})
+    ' A line under the title rather than a row in the list: there is nothing to press.
     line = msStatusLine(card)
-    if line <> "" then actions.push({label: line, id: ""})
+    if line <> "" then m.pageNote.text = line
     if card.kind = "series" and msHasSeerr(m.store)
         for each season in result.seasons
             if season.requestable and label <> "" then actions.push({label: "Request Season " + season.number.toStr(), id: "season", number: season.number})

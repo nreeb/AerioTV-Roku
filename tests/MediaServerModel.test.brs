@@ -28,6 +28,7 @@ sub main()
     if msStallTick(watch, 20, true, true) then stop
     if not msStallTick(watch, 32, true, true) then stop
     listTests()
+    profilePlexTests()
     print "ALL TESTS PASSED"
 end sub
 
@@ -58,4 +59,13 @@ sub listTests()
     merge.sources[1].done = true
     msMergeStep(merge, all)
     if all.count() <> 3 or all[2].title <> "Cars" then stop
+end sub
+
+sub profilePlexTests()
+    part = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {token: "t", name: "Sam", changedAt: 5}, seerr: {url: "http://s"}}}}})
+    if part = invalid or part.token <> "t" or part.seerrUrl <> "http://s" then stop
+    if profilePlexAccount({categories: {mediaServers: {data: {}}}}) <> invalid then stop
+    if not profilePlexIsNews(part, invalid) or profilePlexIsNews(part, 5) or not profilePlexIsNews(part, 4) then stop
+    gone = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {removed: true, changedAt: 9}}}}})
+    if profilePlexIsNews(gone, invalid) or not profilePlexIsNews(gone, 5) then stop
 end sub

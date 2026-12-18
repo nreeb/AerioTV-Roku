@@ -98,6 +98,8 @@ end function
 ' Request server media status: 2 pending, 3 processing, 4 partly available, 5 available, 6 blocklisted, 7 deleted.
 function msBadge(card as object) as string
     status = msNumber(card.status)
+    ' A title on its way says how far it is, wherever else it can already be played.
+    if msDownloadTag(card) <> "" then return msDownloadTag(card)
     ' Where it can be played from comes first, named the same way everywhere.
     onPlex = status = 5 or status = 4 or msText(card.ratingKey) <> ""
     if msText(card.playlistId) <> ""
@@ -107,10 +109,7 @@ function msBadge(card as object) as string
     if status = 4 then return "Partly on Plex"
     if onPlex then return "On Plex"
     if status = 2 then return "Requested"
-    if status = 3
-        if card.downloading = true then return "Downloading"
-        return "Requested"
-    end if
+    if status = 3 then return "Requested"
     if status = 6 then return ""
     if msText(card.tmdbId) <> "" then return "Request"
     return ""
@@ -119,10 +118,22 @@ end function
 function msBadgeColor(badge as string) as string
     if badge = "Request" then return "0x3B9BFFFF"
     if badge = "Requested" then return "0xFFB020FF"
-    if badge = "Downloading" then return "0x8B5CF6FF"
+    if instr(1, badge, "Downloading") = 1 then return "0x8B5CF6FF"
     if badge = "In Playlist" then return "0x0FB5AEFF"
     if instr(1, badge, "Plex") > 0 then return "0x22A861FF"
     return "0x2A2F3AFF"
+end function
+
+' "Downloading 31%" while the request server is fetching the title, else "".
+function msDownloadTag(card as object) as string
+    if msNumber(card.status) <> 3 or card.downloading <> true then return ""
+    if msNumber(card.percent) >= 0 then return "Downloading " + msNumber(card.percent).toStr() + "%"
+    return "Downloading"
+end function
+
+' Matches a library card, which carries no request state, to a requested one.
+function msDownloadKey(card as object) as string
+    return msText(card.kind) + "|" + msCleanTitle(msText(card.title)) + "|" + msNumber(card.year).toStr()
 end function
 
 ' The request button on a title page, or "" when there is nothing to ask for.
@@ -147,10 +158,8 @@ function msStatusLine(card as object) as string
     status = msNumber(card.status)
     if status = 2 then return "Requested"
     if status = 3
-        if card.downloading = true
-            if msNumber(card.percent) >= 0 then return "Downloading " + msNumber(card.percent).toStr() + "%"
-            return "Downloading"
-        end if
+        tag = msDownloadTag(card)
+        if tag <> "" then return "Downloading to Plex" + mid(tag, 12)
         return "Requested"
     end if
     if status = 5 and msText(card.ratingKey) = "" then return "On the request server. It will show up in Plex soon."
