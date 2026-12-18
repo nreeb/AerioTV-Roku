@@ -174,6 +174,8 @@ sub onTaskResult(event as object)
         if msText(result.message) <> "" and m.store.notify then m.top.notice = result.message
     else if slot = "art"
         addArt(result.art)
+    else if slot = "cats"
+        onCategories(result)
     else if slot = "list"
         onList(result)
     else if slot = "title"
@@ -218,6 +220,7 @@ sub drawSubs()
     items = [{id: "foryou", label: "For You", enabled: true}, {id: "library", label: "Library", enabled: true}, {id: "browse", label: "Browse", enabled: true}]
     if season <> invalid then items.push({id: "season", label: season.label, enabled: true})
     items.push({id: "search", label: search, enabled: true})
+    if categoriesOffered() then items.push(categoryPill())
     if msAsksForPlex()
         items.push({id: "signin", label: "Sign In to Plex", enabled: true})
         items.push({id: "notnow", label: "Not Now", enabled: true})
@@ -428,7 +431,7 @@ sub showLibrary()
         m.grid.content = CreateObject("roSGNode", "ContentNode")
         m.libraries.delete(m.kind)
         m.shelfAge[m.kind] = CreateObject("roTimespan")
-        runTask("list", {op: "library", kind: m.kind})
+        runTask("list", {op: "library", kind: m.kind, category: categoryNow()})
     end if
     focusContent()
 end sub
@@ -539,6 +542,8 @@ sub onSub()
         else if season <> invalid
             openCard(msCard({kind: "collection", title: season.label, key: "collection:" + season.id, ratingKey: season.id}))
         end if
+    else if choice = "category"
+        openCategoryPicker()
     else if choice = "search"
         if m.query <> ""
             ' Clear Search also drops a picked collection, studio or network.
@@ -974,6 +979,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if not m.top.active or not press then return false
     if m.player.visible then return true
     if key = "back"
+        if closeCategoryPicker() then return true
         if m.view = "title"
             closePage()
         else if m.view = "settings"

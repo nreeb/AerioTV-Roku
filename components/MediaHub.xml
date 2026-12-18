@@ -18,6 +18,7 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
   <script type="text/brightscript" uri="MediaHub.brs" />
+  <script type="text/brightscript" uri="MediaHubCategories.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x081525FF" />
     <TopNavigation id="kinds" translation="[96,20]" availableWidth="1728" pillWidth="199" labelFontSize="22" />
@@ -41,6 +42,11 @@
       <Label id="pageText" translation="[460,310]" width="700" height="500" wrap="true" maxLines="14" font="font:SmallSystemFont" color="0xE8F3FAFF" />
       <AerioPillList id="actions" translation="[1250,210]" itemSize="[560,62]" numRows="10" itemSpacing="[0,8]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
       <Label id="pageNote" translation="[460,900]" width="1340" height="60" wrap="true" font="font:SmallSystemFont" color="0xFFB020FF" />
+    </Group>
+    <!-- The playlist's categories, over the grid while one is picked. -->
+    <Group id="categoryPicker" visible="false">
+      <Rectangle translation="[560,150]" width="800" height="860" color="0x0D1E33F2" />
+      <AerioPillList id="categoryList" translation="[600,190]" itemSize="[720,56]" numRows="13" itemSpacing="[0,6]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
     </Group>
     <MediaPlayer id="player" visible="false" />
     <Timer id="pinClock" duration="3" repeat="true" />
