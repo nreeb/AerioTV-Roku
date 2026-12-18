@@ -2,18 +2,39 @@ sub init()
     m.poster = m.top.findNode("poster")
     m.badge = m.top.findNode("badge")
     m.badgeFill = m.top.findNode("badgeFill")
+    m.logo = m.top.findNode("logo")
 end sub
 
 sub showCard()
     content = m.top.itemContent
     if content = invalid or content.card = invalid then return
+    ' A Browse tile's art arrives after the tile is drawn, on the same item.
+    if m.watched = invalid or not m.watched.isSameNode(content)
+        if m.watched <> invalid then m.watched.unobserveFieldScoped("card")
+        content.observeFieldScoped("card", "showCard")
+        m.watched = content
+    end if
     card = content.card
     m.top.findNode("title").text = card.title
     m.top.findNode("placeholder").text = card.title
     subtitle = card.subtitle
     if subtitle = "" and card.year > 0 then subtitle = card.year.toStr()
     m.top.findNode("subtitle").text = subtitle
-    if m.poster.uri <> card.poster
+    ' A Browse tile's art: a studio's or network's logo on its plate, or a collection's backdrop.
+    logoTile = card.kind = "brand" and card.poster <> ""
+    artTile = card.kind = "collection" and card.poster <> ""
+    picture = card.poster
+    if logoTile then picture = ""
+    m.top.findNode("placeholder").visible = not logoTile
+    for each id in ["logoPlate", "logo"]
+        m.top.findNode(id).visible = logoTile
+    end for
+    if logoTile and m.logo.uri <> card.poster then m.logo.uri = card.poster
+    for each id in ["shade", "shadeLow", "artName"]
+        m.top.findNode(id).visible = artTile
+    end for
+    if artTile then m.top.findNode("artName").text = card.title
+    if m.poster.uri <> picture
         ' Playlist artwork lives on the playlist server and needs its key.
         if content.headers <> invalid and content.headers.count() > 0 and instr(1, card.poster, "/api/vod/") > 0
             agent = CreateObject("roHttpAgent")
@@ -21,7 +42,7 @@ sub showCard()
             agent.setHeaders(content.headers)
             m.poster.setHttpAgent(agent)
         end if
-        m.poster.uri = card.poster
+        m.poster.uri = picture
     end if
     shown = card.badge <> ""
     m.badge.visible = shown

@@ -321,7 +321,7 @@ for (const name of requested.length ? requested : suites) {
     ...(suite === 'XtreamGuideOverride' ? ['components/ConnectionNavigation.brs', 'components/GuideCache.brs', 'source/ConnectionStoreModel.brs', 'source/XtreamModel.brs', 'source/XtreamArchiveModel.brs'] : []),
     ...(suite === 'MappingTask' ? ['components/MappingTask.brs'] : []),
     ...(suite === 'MappingDetailModel' ? ['components/MappingDetailFetch.brs'] : []),
-    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerModel.brs', 'source/MediaServerLists.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs'] : []),
+    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerModel.brs', 'source/MediaServerLists.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs'] : []),
     `tests/${suite}.test.brs`,
     ...(suite === 'PlayerLifecycle' ? [`tests/entries/${name}.brs`] : []),
   ];

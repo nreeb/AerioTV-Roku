@@ -19,6 +19,9 @@ sub init()
     m.newsClock.observeField("fire", "onNewsTick")
     m.tasks = {}
     m.generation = 0
+    m.credit = m.top.findNode("credit")
+    m.creditText = m.top.findNode("creditText")
+    m.status.observeField("text", "updateCredit")
 end sub
 
 sub onActive()
@@ -148,7 +151,9 @@ end function
 
 sub onTaskPartial(event as object)
     data = event.getData()
-    if slotFor(data.token) <> "home" or m.quietHome then return
+    slot = slotFor(data.token)
+    if slot = "art" then addArt(data.art)
+    if slot <> "home" or m.quietHome then return
     m.homeRows[m.kind] = data.rows
     if m.sub = "foryou" then drawRows()
 end sub
@@ -163,6 +168,8 @@ sub onTaskResult(event as object)
         noteDownloads(result.rows)
         if m.sub = "foryou" then drawRows()
         if msText(result.message) <> "" and m.store.notify then m.top.notice = result.message
+    else if slot = "art"
+        addArt(result.art)
     else if slot = "list"
         onList(result)
     else if slot = "title"
@@ -198,12 +205,13 @@ sub showBrowse()
 end sub
 
 sub drawSubs()
+    ' The holiday in season, one press away. While it is the pick its pill is lit and clears it,
+    ' so Search keeps its own name rather than offering a second way to clear the same thing.
+    season = seasonNow()
+    seasonOn = msSeasonPicked(m.listCard, m.query, season)
     search = "Search"
-    if m.query <> "" then search = "Clear Search"
+    if m.query <> "" and not seasonOn then search = "Clear Search"
     items = [{id: "foryou", label: "For You", enabled: true}, {id: "library", label: "Library", enabled: true}, {id: "browse", label: "Browse", enabled: true}]
-    ' The holiday in season, one press away.
-    season = invalid
-    if m.kind = "movie" then season = msSeasonCollection(CreateObject("roDateTime").getMonth())
     if season <> invalid then items.push({id: "season", label: season.label, enabled: true})
     items.push({id: "search", label: search, enabled: true})
     if m.top.config.xtream = true or msText(m.top.config.apiKey) <> "" then items.push({id: "playlist", label: "Playlist", enabled: true})
@@ -213,8 +221,15 @@ sub drawSubs()
         items.push({id: "notnow", label: "Not Now", enabled: true})
     end if
     m.subs.items = items
-    m.subs.selected = m.sub
+    selected = m.sub
+    if seasonOn then selected = "season"
+    m.subs.selected = selected
 end sub
+
+function seasonNow() as dynamic
+    if m.kind <> "movie" then return invalid
+    return msSeasonCollection(CreateObject("roDateTime").getMonth())
+end function
 
 sub showForYou()
     m.grid.visible = false
@@ -286,9 +301,18 @@ end sub
 sub showTiles()
     m.grid.visible = false
     m.rows.visible = true
+    m.tileRows = msBrowseRows(m.kind, CreateObject("roDateTime").getMonth(), requestsOn())
+    drawTiles()
+    askForArt()
+    focusContent()
+end sub
+
+' The tiles with whatever art has arrived; a tile keeps its color until then.
+sub drawTiles()
+    if m.art = invalid then m.art = msArtCacheRead()
     content = CreateObject("roSGNode", "ContentNode")
     m.shownRows = []
-    for each row in msBrowseRows(m.kind, CreateObject("roDateTime").getMonth(), requestsOn())
+    for each row in msArtApply(m.tileRows, m.art, m.kind)
         parent = content.createChild("ContentNode")
         parent.title = row.title
         for each card in row.cards
@@ -304,7 +328,60 @@ sub showTiles()
     else
         m.status.text = "Connect a request server in Setup to browse studios and networks."
     end if
-    focusContent()
+    updateCredit()
+end sub
+
+' Logos and backdrops from TMDB, read on the task thread, only with a TMDB key and never while
+' a video plays. What is already known is not asked for again.
+sub askForArt()
+    key = msText(m.top.config.tmdbKey).trim()
+    if key = "" or m.tileRows = invalid or mediaPlaying() then return
+    running = m.tasks.art
+    if running <> invalid and running.state = "run" and running.request.kind = m.kind then return
+    if m.art = invalid then m.art = msArtCacheRead()
+    wanted = msArtWanted(m.tileRows, m.kind, m.art)
+    if wanted.count() > 0 then runTask("art", {op: "browseArt", kind: m.kind, tmdbKey: key, tiles: wanted})
+end sub
+
+sub addArt(art as dynamic)
+    if type(art) <> "roAssociativeArray" or art.count() = 0 then return
+    if m.art = invalid then m.art = {}
+    m.art.append(art)
+    if m.sub <> "browse" or m.rows.content = invalid or m.shownRows = invalid then return
+    ' In place, so the row keeps its place and focus as each picture arrives.
+    for r = 0 to m.shownRows.count() - 1
+        row = m.rows.content.getChild(r)
+        cards = m.shownRows[r]
+        for i = 0 to cards.count() - 1
+            url = art[msArtKey(cards[i], m.kind)]
+            if row <> invalid and url <> invalid
+                copy = {}
+                copy.append(cards[i])
+                copy.poster = url
+                cards[i] = copy
+                node = row.getChild(i)
+                if node <> invalid then node.card = copy
+            end if
+        end for
+    end for
+end sub
+
+function mediaPlaying() as boolean
+    video = m.player.findNode("video")
+    if video = invalid then return false
+    return msPlaybackBusy([msText(video.state)])
+end function
+
+' TMDB's credit under the titles, in the status line's place, with the key line only while
+' no key is set. Never under a loading or empty message.
+sub updateCredit()
+    node = m.rows
+    if m.sub = "library" then node = m.grid
+    count = 0
+    if node.content <> invalid then count = node.content.getChildCount()
+    shown = msTmdbCreditShown(m.status.text, count)
+    m.credit.visible = shown
+    if shown then m.creditText.text = msTmdbCredit(msText(m.top.config.tmdbKey).trim() <> "")
 end sub
 
 sub drawRows()
@@ -331,6 +408,7 @@ sub drawRows()
     else
         m.status.text = "Nothing to show yet. Open Setup to connect Plex or a request server."
     end if
+    updateCredit()
     if m.wantContent = true and content.getChildCount() > 0 then focusContent()
 end sub
 
@@ -397,6 +475,7 @@ sub drawGrid(cards as object)
         m.status.text = ""
         if hadFocus or m.wantContent = true then focusContent()
     end if
+    updateCredit()
 end sub
 
 sub onGridFocused()
@@ -451,8 +530,17 @@ sub onSub()
     else if choice = "setup"
         showSettings()
     else if choice = "season"
-        season = msSeasonCollection(CreateObject("roDateTime").getMonth())
-        if season <> invalid then openCard(msCard({kind: "collection", title: season.label, key: "collection:" + season.id, ratingKey: season.id}))
+        season = seasonNow()
+        if msSeasonPicked(m.listCard, m.query, season)
+            ' Its lit pill toggles it off, back to the whole library.
+            m.query = ""
+            m.listCard = invalid
+            m.sub = "library"
+            drawSubs()
+            showLibrary()
+        else if season <> invalid
+            openCard(msCard({kind: "collection", title: season.label, key: "collection:" + season.id, ratingKey: season.id}))
+        end if
     else if choice = "search"
         if m.query <> ""
             ' Clear Search also drops a picked collection, studio or network.
@@ -467,6 +555,7 @@ sub onSub()
     else
         m.sub = choice
         m.query = ""
+        m.listCard = invalid
         drawSubs()
         showSub()
     end if
@@ -500,6 +589,7 @@ sub onSearchText()
         return
     end if
     m.query = text
+    m.listCard = invalid
     m.sub = "library"
     drawSubs()
     showLibrary()
@@ -746,20 +836,25 @@ sub closePage()
     m.view = "browse"
     m.page.visible = false
     if m.sub = "foryou" and m.homeRows[m.kind] = invalid then showForYou() else focusContent()
+    ' Art held back while a video played is asked for now.
+    if m.sub = "browse" then askForArt()
 end sub
 
 ' ---- Playback ----
 
 sub play(ratingKey as string, start as integer)
-    ' A For You refresh still running reads the whole Plex library; it waits until playback ends.
-    home = m.tasks.home
-    if home <> invalid
-        home.unobserveField("result")
-        home.unobserveField("partial")
-        home.cancelRequested = true
-        m.tasks.delete("home")
-        m.homeAge.delete(m.kind)
-    end if
+    ' A For You refresh still running reads the whole Plex library, and Browse art reads TMDB;
+    ' both wait until playback ends.
+    for each slot in ["home", "art"]
+        task = m.tasks[slot]
+        if task <> invalid
+            task.unobserveField("result")
+            task.unobserveField("partial")
+            task.cancelRequested = true
+            m.tasks.delete(slot)
+            if slot = "home" then m.homeAge.delete(m.kind)
+        end if
+    end for
     dismissReady(m.card)
     m.player.visible = true
     m.player.request = {ratingKey: ratingKey, start: start}

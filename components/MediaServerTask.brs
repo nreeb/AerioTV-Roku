@@ -29,6 +29,7 @@ sub runMediaRequest()
     if op = "item" then result = opItem(request)
     if op = "plexWatch" then result = opPlexWatch(request)
     if op = "timeline" then result = opTimeline(request)
+    if op = "browseArt" then result = opBrowseArt(request)
     result.op = op
     if request.token <> invalid then result.token = request.token
     if not m.top.cancelRequested then m.top.result = result
