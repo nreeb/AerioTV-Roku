@@ -366,13 +366,7 @@ function opHome(request as object) as object
     markPlex(rows, plexType)
     markPlaylist(rows)
     keepHeldWatch(rows)
-    if kind = "movie"
-        collections = []
-        for each collection in msCollections(CreateObject("roDateTime").getMonth())
-            collections.push(msCard({kind: "collection", title: collection.label, key: "collection:" + collection.id, ratingKey: collection.id}))
-        end for
-        addRow(rows, "Collections", collections)
-    end if
+    ' Collections, studios and networks live in Browse, so For You is titles only.
     return {ok: true, rows: rows, message: arrived}
 end function
 

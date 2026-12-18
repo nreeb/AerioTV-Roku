@@ -48,6 +48,18 @@ sub listTests()
     if msBadge(msCard({title: "A", status: 4})) <> "Partly on Plex" then stop
     if msBadge(msCard({title: "A", status: 4, playlistId: "2"})) <> "Plex + Playlist" then stop
     if msCollections(12)[0].id <> "christmas" or msCollections(10)[0].id <> "halloween" then stop
+    ' Browse: the holiday in season first and marked, studios with a request server, networks for shows.
+    if msSeasonCollection(12).id <> "christmas" or msSeasonCollection(10).id <> "halloween" then stop
+    if msSeasonCollection(7) <> invalid then stop
+    december = msBrowseRows("movie", 12, true)
+    if december.count() <> 2 or december[0].title <> "Collections" or december[1].title <> "Studios" then stop
+    if december[0].cards[0].title <> "Christmas" or december[0].cards[0].badge <> "This season" or december[0].cards[1].badge <> "" then stop
+    if december[0].cards[0].kind <> "collection" or december[1].cards[0].kind <> "brand" then stop
+    if msBrowseRows("movie", 7, true)[0].cards[0].badge <> "" then stop
+    if msBrowseRows("movie", 12, false).count() <> 1 then stop
+    shows = msBrowseRows("series", 12, true)
+    if shows.count() <> 1 or shows[0].title <> "Networks" or shows[0].cards[0].title <> "Netflix" then stop
+    if msBrowseRows("series", 12, false).count() <> 0 then stop
     halloween = msCollection("halloween")
     if not msCollectionMatches(halloween, "The Ghosts of Summer") or msCollectionMatches(halloween, "Ghostbusters Again") then stop
     body = ParseJson("{" + chr(34) + "MediaContainer" + chr(34) + ":{" + chr(34) + "Metadata" + chr(34) + ":[{" + chr(34) + "ratingKey" + chr(34) + ":" + chr(34) + "abc1" + chr(34) + "," + chr(34) + "type" + chr(34) + ":" + chr(34) + "movie" + chr(34) + "," + chr(34) + "title" + chr(34) + ":" + chr(34) + "Heat" + chr(34) + "," + chr(34) + "year" + chr(34) + ":1995,"+ chr(34) + "Guid" + chr(34) + ":[{" + chr(34) + "id" + chr(34) + ":" + chr(34) + "tmdb://949" + chr(34) + "}]},{" + chr(34) + "ratingKey" + chr(34) + ":" + chr(34) + "abc3" + chr(34) + "," + chr(34) + "type" + chr(34) + ":" + chr(34) + "episode" + chr(34) + "," + chr(34) + "title" + chr(34) + ":" + chr(34) + "X" + chr(34) + "}]}}")
