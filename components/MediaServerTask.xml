@@ -23,6 +23,7 @@
   <script type="text/brightscript" uri="pkg:/source/DispatcharrSyncKey.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLibrary.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerTitle.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerProbe.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerSetup.brs" />

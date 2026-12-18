@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- One episode in the title page's strip: its still, number, progress and watched mark. -->
+<component name="MediaEpisode" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="showEpisode" />
+    <field id="focusPercent" type="float" onChange="showFocus" />
+    <field id="width" type="float" />
+    <field id="height" type="float" />
+  </interface>
+  <script type="text/brightscript" uri="MediaEpisode.brs" />
+  <children>
+    <Rectangle width="400" height="225" color="0x14283FFF" />
+    <Poster id="still" width="400" height="225" loadWidth="400" loadHeight="225" loadDisplayMode="scaleToZoom" />
+    <Rectangle id="numberFill" translation="[8,8]" width="64" height="32" color="0x000000B3" />
+    <Label id="number" translation="[8,8]" width="64" height="32" horizAlign="center" vertAlign="center" color="0xFFFFFFFF">
+      <Font role="font" uri="font:BoldSystemFontFile" size="18" />
+    </Label>
+    <Rectangle id="watchedFill" translation="[356,8]" width="36" height="32" color="0x1AC4D8FF" visible="false" />
+    <Label id="watched" translation="[356,8]" width="36" height="32" horizAlign="center" vertAlign="center" text="✓" color="0x0A1628FF" visible="false">
+      <Font role="font" uri="font:BoldSystemFontFile" size="20" />
+    </Label>
+    <Rectangle id="track" translation="[0,219]" width="400" height="6" color="0x00000099" visible="false" />
+    <Rectangle id="fill" translation="[0,219]" width="0" height="6" color="0x1AC4D8FF" visible="false" />
+    <Label id="title" translation="[0,232]" width="400" height="30" color="0xE8F3FAFF">
+      <Font role="font" uri="font:SystemFontFile" size="22" />
+    </Label>
+    <Label id="line" translation="[0,262]" width="400" height="26" color="0x9EB5C9FF">
+      <Font role="font" uri="font:SystemFontFile" size="18" />
+    </Label>
+  </children>
+</component>
