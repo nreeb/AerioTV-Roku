@@ -34,6 +34,7 @@ sub runMediaRequest()
     if op = "plexWatch" then result = opPlexWatch(request)
     if op = "plexMark" then result = opPlexMark(request)
     if op = "timeline" then result = opTimeline(request)
+    if op = "playlistPlayed" then result = opPlaylistPlayed(request)
     if op = "browseArt" then result = opBrowseArt(request)
     result.op = op
     if request.token <> invalid then result.token = request.token
@@ -115,13 +116,13 @@ function seerr(method as string, path as string, body = "" as string) as object
     if not msHasSeerr(m.store) then return {status: 0, data: invalid, headers: [], body: ""}
     headers = {"Accept": "application/json", "Cookie": m.store.seerrCookie}
     if body <> "" then headers["Content-Type"] = "application/json"
-    response = msHttp(method, m.store.seerrUrl + "/api/v1" + path, headers, body, 15000)
+    response = msHttp(method, seerrBase() + "/api/v1" + path, headers, body, 15000)
     ' An expired session signs in again with the same Plex account, once.
     if response.status = 401 and m.signedInAgain <> true and m.store.plexToken <> ""
         m.signedInAgain = true
         if opSeerrSignIn({address: m.store.seerrUrl}).ok
             headers["Cookie"] = m.store.seerrCookie
-            response = msHttp(method, m.store.seerrUrl + "/api/v1" + path, headers, body, 15000)
+            response = msHttp(method, seerrBase() + "/api/v1" + path, headers, body, 15000)
         end if
     end if
     return response
@@ -140,7 +141,7 @@ end function
 
 ' ---- Playlist (Dispatcharr) ----
 
-function playlistCards(kind as string, query as string, pageSize = 20 as integer, page = 1 as integer) as object
+function playlistCards(kind as string, query as string, pageSize = 20 as integer, page = 1 as integer, provider = "" as string) as object
     source = m.top.playlist
     if source = invalid or msText(source.baseUrl) = "" or query = "" then return []
     if source.xtream = true
@@ -156,7 +157,10 @@ function playlistCards(kind as string, query as string, pageSize = 20 as integer
     if pageSize > 20 then m.timeout = 10000
     m.maxResponseBytes = 4194304
     m.more = false
-    cards = dispatcharrCards(kind, "page_size=" + pageSize.toStr() + "&page=" + page.toStr() + "&search=" + msEncode(left(query, 120)))
+    account = ""
+    ' One provider's copies only, as the provider pills ask.
+    if CreateObject("roRegex", "^[0-9]+$", "").isMatch(provider) then account = "&m3u_account=" + provider
+    cards = dispatcharrCards(kind, "page_size=" + pageSize.toStr() + "&page=" + page.toStr() + "&search=" + msEncode(left(query, 120)) + account)
     if cards.count() = 0 and msText(m.failure) <> "" and not m.top.cancelRequested then print "AerioTV media: playlist search '"; query; "' failed: "; m.failure
     return cards
 end function
@@ -517,6 +521,7 @@ end function
 ' This profile's requests of this kind, each with a note on how it stands.
 function myRequests(kind as string) as object
     mine = []
+    dismissed = msKeySet(msMap(m.store.board).dismissed)
     me = seerr("GET", "/auth/me")
     id = msText(msMap(me.data).id)
     if id = "" then return mine
@@ -525,7 +530,9 @@ function myRequests(kind as string) as object
         media = msMap(entry.media)
         wanted = "movie"
         if msText(entry.type) = "tv" then wanted = "series"
-        if wanted = kind and msText(media.tmdbId) <> ""
+        status = msNumber(entry.status)
+        cleared = (status = 3 or status = 4) and dismissed.doesExist(wanted + ":" + msText(media.tmdbId))
+        if wanted = kind and msText(media.tmdbId) <> "" and not cleared
             path = "/movie/"
             forced = "movie"
             if wanted = "series"
@@ -1042,6 +1049,13 @@ end function
 function opSearch(request as object) as object
     kind = request.kind
     query = request.query
+    provider = msText(request.provider)
+    providers = invalid
+    if request.wantProviders = true then providers = playlistProviders()
+    ' A provider pill narrows the search to that provider's playlist copies, as on Android TV.
+    if provider <> ""
+        return {ok: true, cards: playlistCards(kind, query, 20, 1, provider), note: "", providers: providers}
+    end if
     mine = []
     number = "1"
     plexType = "movie"
@@ -1069,7 +1083,21 @@ function opSearch(request as object) as object
             end if
         end if
     end if
-    return {ok: true, cards: mergeCards([mine, playlist, others, people]), note: note}
+    return {ok: true, cards: mergeCards([mine, playlist, others, people]), note: note, providers: providers}
+end function
+
+' The Dispatcharr playlist's providers for the search pills, or none for other playlists.
+function playlistProviders() as object
+    source = m.top.playlist
+    if source = invalid or msText(source.baseUrl) = "" or source.xtream = true then return []
+    m.base = normalizeBaseUrl(source.baseUrl)
+    m.key = source.apiKey
+    m.timeout = 5000
+    accounts = requestPages("/api/m3u/accounts/")
+    if accounts = invalid then return invalid
+    providers = msProviders(accounts)
+    print "AerioTV media: search providers "; providers.count()
+    return providers
 end function
 
 function opBrand(request as object) as object
@@ -1242,4 +1270,77 @@ function opTimeline(request as object) as object
     path = "/:/timeline?ratingKey=" + key + "&key=" + msEncode("/library/metadata/" + request.ratingKey) + "&identifier=com.plexapp.plugins.library&state=" + request.state + "&time=" + request.position.toStr() + "000&duration=" + request.duration.toStr() + "000"
     response = msHttp("GET", m.store.serverUri + path, plexHeaders(m.store.serverToken), "", 8000)
     return {ok: response.status >= 200 and response.status <= 299}
+end function
+
+' Playlist playback tells Plex what was watched, as Setup's "Update Plex from playlist playback"
+' asks: watched past 90 percent, else where it stopped when the two copies are the same length.
+function opPlaylistPlayed(request as object) as object
+    if not msHasPlex(m.store) or m.store.playlistWatch = false then return {ok: false}
+    position = msNumber(request.position)
+    duration = msNumber(request.duration)
+    if position <= 0 or duration <= 0 then return {ok: false}
+    target = invalid
+    if request.kind = "episode"
+        show = plexFind("show", msText(request.seriesTmdbId), msText(request.seriesTitle), 0)
+        if show <> invalid then target = msPlexEpisode(msPlexItems(plexGet("/library/metadata/" + show.ratingKey + "/allLeaves")), msNumber(request.season), msNumber(request.episode))
+    else
+        target = plexFind("movie", msText(request.tmdbId), msText(request.title), msNumber(request.year))
+    end if
+    if target = invalid
+        print "AerioTV media: playlist playback not in Plex"
+        return {ok: false}
+    end if
+    key = msEncode(target.ratingKey)
+    if msWatchedAt(position, duration)
+        response = msHttp("GET", m.store.serverUri + "/:/scrobble?identifier=com.plexapp.plugins.library&key=" + key, plexHeaders(m.store.serverToken), "", 8000)
+        print "AerioTV media: playlist playback marked watched on Plex "; response.status
+        return {ok: response.status >= 200 and response.status <= 299}
+    end if
+    ' A different cut would put Plex's position somewhere else.
+    if not msSameLength(duration, target.duration)
+        print "AerioTV media: playlist playback length differs from Plex, position not sent"
+        return {ok: false}
+    end if
+    sent = opTimeline({ratingKey: target.ratingKey, state: "stopped", position: position, duration: target.duration})
+    print "AerioTV media: playlist playback position sent to Plex "; sent.ok
+    return sent
+end function
+
+' A title in the Plex libraries Setup has on, found by its name and matched by TMDB id or year.
+function plexFind(plexType as string, tmdbId as string, title as string, year as integer) as dynamic
+    number = "1"
+    if plexType = "show" then number = "2"
+    named = msSearchTitle(title)
+    for each section in plexSectionsOn()
+        if section.kind = plexType
+            path = "/library/sections/" + section.id + "/all?type=" + number + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=50"
+            ' Plex finds a title by its TMDB id first, then by name.
+            if tmdbId <> ""
+                found = msPlexCopy(msPlexItems(plexGet(path + "&guid=" + msEncode("tmdb://" + tmdbId))), tmdbId, title, year)
+                if found <> invalid then return found
+            end if
+            if named <> ""
+                found = msPlexCopy(msPlexItems(plexGet(path + "&title=" + msEncode(named))), tmdbId, title, year)
+                if found <> invalid then return found
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+' The request server's home address when Setup has one and it answers, else the address that works
+' from anywhere. Checked once per task run.
+function seerrBase() as string
+    local = msText(m.store.seerrLocal)
+    if local = "" then return m.store.seerrUrl
+    if m.seerrBaseChecked <> invalid then return m.seerrBaseChecked
+    response = msHttp("GET", local + "/api/v1/status", {"Accept": "application/json"}, "", 2500)
+    if response.status >= 200 and response.status <= 299 then m.seerrBaseChecked = local else m.seerrBaseChecked = m.store.seerrUrl
+    print "AerioTV media: request server at "; msRouteName(m.seerrBaseChecked = local)
+    return m.seerrBaseChecked
+end function
+
+function msRouteName(home as boolean) as string
+    if home then return "home address"
+    return "main address"
 end function

@@ -190,6 +190,12 @@ sub artTests()
     last = wanted[wanted.count() - 1]
     if last.key <> "brand:studio:1632" or last.path <> "/company/1632" then stop
     if msArtWanted(shows, "series", {})[0].path <> "/network/213" then stop
+    ' Logos in white through TMDB's filter, except the solid ones; tints by name.
+    netflix = "https://image.tmdb.org/t/p/w300/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
+    if msArtWhite(netflix, "brand:network:213") <> "https://image.tmdb.org/t/p/w300_filter(duotone,ffffff,ffffff)/wwemzKWzjKYJFfCeiB57q3r4Bcm.png" then stop
+    if msArtWhite(netflix, "brand:studio:174") <> netflix or msArtWhite(netflix, "brand:network:2") <> netflix or msArtWhite(netflix, "collection:christmas") <> netflix then stop
+    if msArtWhite(invalid, "brand:network:213") <> invalid then stop
+    if msTileHue("Netflix") <> msTileHue("Netflix") or left(msTileHue("HBO"), 2) <> "0x" then stop
     ' Logos: TMDB's path at w300, or none.
     if msArtLogoUrl(ParseJson("{" + q + "logo_path" + q + ":" + q + "/wwemzKWzjKYJFfCeiB57q3r4Bcm.png" + q + "}")) <> "https://image.tmdb.org/t/p/w300/wwemzKWzjKYJFfCeiB57q3r4Bcm.png" then stop
     if msArtLogoUrl(ParseJson("{" + q + "logo_path" + q + ":null}")) <> "" or msArtLogoUrl(invalid) <> "" or msArtLogoUrl("nope") <> "" then stop
@@ -201,9 +207,9 @@ sub artTests()
     movies = ParseJson("{" + q + "results" + q + ":[{" + q + "backdrop_path" + q + ":null},{" + q + "backdrop_path" + q + ":" + q + "/b.jpg" + q + "}]}")
     if msArtBackdropUrl(movies) <> "https://image.tmdb.org/t/p/w780/b.jpg" then stop
     if msArtBackdropUrl(ParseJson("{" + q + "results" + q + ":[]}")) <> "" or msArtBackdropUrl(invalid) <> "" then stop
-    ' Art goes on copies of the tiles; a tile with none keeps its color.
+    ' Art goes on copies of the tiles, logos in white; a tile with none keeps its color.
     shown = msArtApply(rows, {"brand:studio:2": "https://image.tmdb.org/t/p/w300/d.png"}, "movie")
-    if shown[1].cards[0].poster <> "https://image.tmdb.org/t/p/w300/d.png" or rows[1].cards[0].poster <> "" then stop
+    if shown[1].cards[0].poster <> "https://image.tmdb.org/t/p/w300_filter(duotone,ffffff,ffffff)/d.png" or rows[1].cards[0].poster <> "" then stop
     if shown[1].cards[1].poster <> "" or shown[0].cards[0].poster <> "" then stop
     ' TMDB's line always; the key line only while no key is set; never under a spinner or nothing.
     if instr(1, msTmdbCredit(true), "not endorsed or certified by TMDB") = 0 or instr(1, msTmdbCredit(true), "API key") > 0 then stop
@@ -240,6 +246,27 @@ sub libraryTests()
     if msLetterIndex(railCards, "C") <> 2 or msLetterIndex(railCards, "Q") <> -1 then stop
     if not msRailShown("titleAsc", "", false) or not msRailShown("titleDesc", "", false) then stop
     if msRailShown("yearDesc", "", false) or msRailShown("titleAsc", "x", false) or msRailShown("titleAsc", "", true) then stop
+    ' Provider pills: active, unlocked, not "custom", in id order; shown with two or more.
+    providers = msProviders([{id: 7, name: "Beta"}, {id: 3, name: "Alpha"}, {id: 9, name: "custom"}, {id: 4, name: "Off", is_active: false}, {id: 5, name: "Locked", locked: true}, {id: 6, name: ""}])
+    if providers.count() <> 3 or providers[0].name <> "Alpha" or providers[1].name <> "Provider 6" or providers[2].id <> "7" then stop
+    pills = msProviderPills(providers)
+    if pills.count() <> 4 or pills[0] <> "All Providers" then stop
+    if msProviderPills([providers[0]]).count() <> 0 or msProviderPills(invalid).count() <> 0 then stop
+    ' Remove from My Requests: only for requests that ended, kept by key.
+    if msRequestEnded([{status: 3}]) <> 1 or msRequestEnded([{status: 4}, {status: 2}]) <> 0 or msRequestEnded([]) <> 0 then stop
+    board = msRequestDismiss({waiting: ["movie:1"], ready: [], dismissed: ["movie:603"]}, msCard({kind: "movie", tmdbId: "603"}))
+    if board.dismissed.count() <> 1 or board.waiting.count() <> 1 then stop
+    board = msRequestDismiss(board, msCard({kind: "series", tmdbId: "1399"}))
+    if board.dismissed[1] <> "series:1399" then stop
+    ' Plex watch state from playlist playback.
+    if not msWatchedAt(90, 100) or msWatchedAt(89, 100) or msWatchedAt(10, 0) then stop
+    if not msSameLength(7200, 7300) or msSameLength(7200, 7700) or not msSameLength(600, 700) or msSameLength(0, 600) then stop
+    plexItems = [{title: "Dune", year: 1984, tmdbId: "841", ratingKey: "1"}, {title: "Dune", year: 2021, tmdbId: "438631", ratingKey: "2"}]
+    if msPlexCopy(plexItems, "438631", "x", 0).ratingKey <> "2" then stop
+    if msPlexCopy(plexItems, "", "EN - Dune (2021)", 2021).ratingKey <> "2" then stop
+    if msPlexCopy(plexItems, "", "Arrival", 2016) <> invalid then stop
+    if msPlexEpisode([{season: 1, episode: 2, ratingKey: "a"}, {season: 2, episode: 1, ratingKey: "b"}], 2, 1).ratingKey <> "b" then stop
+    if msSearchTitle("EN - Dune  (2021) [4K]") <> "Dune" or msSearchTitle("Arrival - 2016") <> "Arrival" then stop
     ' The header.
     if msLibraryHeading("movie", "", "") <> "All Movies" or msLibraryHeading("series", "", "") <> "All TV Shows" then stop
     if msLibraryHeading("movie", "dune", "") <> "Results" or msLibraryHeading("movie", "Pixar", "Pixar") <> "Pixar" then stop

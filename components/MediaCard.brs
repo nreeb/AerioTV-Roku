@@ -52,6 +52,8 @@ sub showCard()
         m.top.findNode(id).visible = logoTile
     end for
     if logoTile and m.logo.uri <> card.poster then m.logo.uri = card.poster
+    ' The logo sits on a tint of its own, as on the other AerioTV apps.
+    if logoTile then m.top.findNode("logoPlate").color = msTileHue(card.title)
     for each id in ["shade", "shadeLow", "artName"]
         m.top.findNode(id).visible = artTile
     end for

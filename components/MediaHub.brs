@@ -42,6 +42,8 @@ sub onActive()
     m.query = ""
     m.view = "browse"
     m.listCard = invalid
+    m.providers = {}
+    m.providerFor = {}
     m.homeRows = {}
     m.homeAge = {}
     m.libraries = {}
@@ -382,7 +384,8 @@ sub addArt(art as dynamic)
         row = m.rows.content.getChild(r)
         cards = m.shownRows[r]
         for i = 0 to cards.count() - 1
-            url = art[msArtKey(cards[i], m.kind)]
+            tileKey = msArtKey(cards[i], m.kind)
+            url = msArtWhite(art[tileKey], tileKey)
             if row <> invalid and url <> invalid
                 copy = {}
                 copy.append(cards[i])
@@ -478,7 +481,7 @@ sub showLibrary()
         m.searchNote = ""
         m.shownGrid = []
         m.grid.content = CreateObject("roSGNode", "ContentNode")
-        runTask("list", {op: "search", kind: m.kind, query: m.query})
+        runTask("list", {op: "search", kind: m.kind, query: m.query, provider: msText(m.providerFor[m.kind]), wantProviders: m.providers.list = invalid})
     else if m.libraries[m.kind] <> invalid and m.shelfAge[m.kind] <> invalid and m.shelfAge[m.kind].totalSeconds() <= 60
         shelf = m.libraries[m.kind]
         if msSortNeedsAll(sortNow()) and not shelf.done and shelf.all.count() < 3000
@@ -503,6 +506,7 @@ end sub
 sub onList(result as object)
     if m.sub <> "library" then return
     if result.op <> "library"
+        if type(result.providers) = "roArray" then m.providers.list = result.providers
         m.searchNote = msText(result.note)
         m.listCards = msArray(result.cards)
         drawGrid(m.listCards)
@@ -883,6 +887,9 @@ sub showSettings()
         if m.store.serverName <> "" then actions.push({label: "Reconnect", id: "servers"})
         if m.store.serverName = "" then actions.push({label: "Choose Server", id: "chooseServer"}) else actions.push({label: "Change Server", id: "chooseServer"})
         actions.push({label: "Request Server Address", id: "address"})
+        homeAddress = msText(m.store.seerrLocal)
+        if homeAddress = "" then homeAddress = "Not set"
+        actions.push({label: "Home Network Address (Optional): " + homeAddress, id: "localAddress"})
         if msHasSeerr(m.store) then actions.push({label: "Disconnect Request Server", id: "disconnect"})
     end if
     if msHasSeerr(m.store) then actions.push({label: "Notify Me When Ready: " + msOnOff(msTrue(m.store.notify)), id: "notify"})
@@ -902,6 +909,7 @@ sub showSettings()
                 actions.push({label: section.title + ": " + msOnOff(off[section.id] = invalid), id: "library", section: section.id})
             end for
         end if
+        actions.push({label: "Update Plex from playlist playback: " + msOnOff(m.store.playlistWatch <> false), id: "playlistWatch"})
     end if
     if msConfigured() then actions.push({label: "Browse Libraries", id: "browse"})
     at = 0
@@ -924,18 +932,23 @@ sub onSetting(id as string)
         runTask("serverList", {op: "plexServerList"})
     else if id = "address"
         askText("Request server address", m.store.seerrUrl, "onAddressText")
+    else if id = "localAddress"
+        askText("Home network address, such as http://192.168.1.10:5055. Leave empty to clear.", msText(m.store.seerrLocal), "onLocalAddressText")
     else if id = "disconnect"
-        msStoreWrite({seerrUrl: "", seerrCookie: ""})
+        msStoreWrite({seerrUrl: "", seerrCookie: "", seerrLocal: ""})
         m.homeRows = {}
         showSettings()
     else if id = "signout"
-        msStoreWrite({plexToken: "", plexUser: "", serverId: "", serverName: "", serverUri: "", serverToken: "", serverRoute: "", seerrUrl: "", seerrCookie: "", watchlist: [], board: {}})
+        msStoreWrite({plexToken: "", plexUser: "", serverId: "", serverName: "", serverUri: "", serverToken: "", serverRoute: "", seerrUrl: "", seerrCookie: "", seerrLocal: "", watchlist: [], board: {}})
         m.homeRows = {}
         m.libraries = {}
         m.settingSections = invalid
         showSettings()
     else if id = "notify"
         msStoreWrite({notify: not m.store.notify})
+        showSettings()
+    else if id = "playlistWatch"
+        msStoreWrite({playlistWatch: m.store.playlistWatch = false})
         showSettings()
     else if id = "separate"
         msSetSeparateAccounts(not msSeparateAccounts())
@@ -985,6 +998,19 @@ sub onServerPicked(item as object)
     m.plexIndex = {}
     m.settingSections = invalid
     runTask("servers", {op: "plexServers", wanted: item.id, only: true})
+end sub
+
+' The request server's address at home, tried first while it answers, as on Android TV.
+sub onLocalAddressText()
+    text = takeText()
+    m.actions.setFocus(true)
+    address = msSeerrAddress(text)
+    if text.trim() <> "" and address = ""
+        m.pageNote.text = "That is not a web address. Try one like http://192.168.1.10:5055."
+        return
+    end if
+    m.store = msStoreWrite({seerrLocal: address})
+    showSettings()
 end sub
 
 sub onAddressText()
