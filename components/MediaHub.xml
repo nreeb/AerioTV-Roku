@@ -17,9 +17,11 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLibrary.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerTitle.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
   <script type="text/brightscript" uri="MediaHub.brs" />
   <script type="text/brightscript" uri="MediaHubCategories.brs" />
+  <script type="text/brightscript" uri="MediaHubTitle.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x081525FF" />
     <TopNavigation id="kinds" translation="[96,20]" availableWidth="1728" pillWidth="199" labelFontSize="22" />
@@ -55,6 +57,47 @@
       <Label id="pageText" translation="[460,310]" width="700" height="500" wrap="true" maxLines="14" font="font:SmallSystemFont" color="0xE8F3FAFF" />
       <AerioPillList id="actions" translation="[1250,210]" itemSize="[560,62]" numRows="10" itemSpacing="[0,8]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
       <Label id="pageNote" translation="[460,900]" width="1340" height="60" wrap="true" font="font:SmallSystemFont" color="0xFFB020FF" />
+    </Group>
+    <!-- One title, laid out as on the other AerioTV apps: a backdrop hero with the meta line, the
+         plot and a row of buttons, then seasons and episodes, cast, facts and related titles. The
+         body scrolls up as focus moves down. -->
+    <Group id="titlePage" visible="false">
+      <Rectangle width="1920" height="1080" color="0x081525FF" />
+      <Group id="titleBody">
+        <Rectangle translation="[96,30]" width="1728" height="620" color="0x0D1E33FF" />
+        <Poster id="heroArt" translation="[96,30]" width="1728" height="620" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" />
+        <Poster id="heroPoster" translation="[1460,70]" width="300" height="450" loadWidth="300" loadHeight="450" loadDisplayMode="scaleToFit" visible="false" />
+        <Poster translation="[96,30]" width="1300" height="620" uri="pkg:/images/media-hero-left.png" blendColor="0x081525FF" />
+        <Poster translation="[96,330]" width="1728" height="322" uri="pkg:/images/media-hero-bottom.png" blendColor="0x081525FF" />
+        <Label id="heroTitle" translation="[150,150]" width="1150" height="130" wrap="true" maxLines="2" vertAlign="bottom" color="0xFFFFFFFF">
+          <Font role="font" uri="font:BoldSystemFontFile" size="52" />
+        </Label>
+        <Label id="heroMeta" translation="[150,288]" width="1150" height="40" color="0xC9D8E6FF">
+          <Font role="font" uri="font:SystemFontFile" size="24" />
+        </Label>
+        <LayoutGroup id="heroBadges" translation="[150,336]" layoutDirection="horiz" itemSpacings="[12]" />
+        <Label id="heroText" translation="[150,392]" width="1100" height="150" wrap="true" maxLines="4" color="0xE8F3FAFF">
+          <Font role="font" uri="font:SystemFontFile" size="24" />
+        </Label>
+        <MediaButtonRow id="buttons" translation="[150,572]" />
+        <Label id="titleNote" translation="[150,660]" width="1620" height="40" color="0xFFB020FF">
+          <Font role="font" uri="font:SystemFontFile" size="22" />
+        </Label>
+        <RowList id="seasonPills" itemComponentName="MediaPill" numRows="1" itemSize="[1680,48]" rowItemSize="[[260,48]]" rowItemSpacing="[[12,0]]" showRowLabel="[false]" drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" visible="false" />
+        <RowList id="episodeRow" itemComponentName="MediaEpisode" numRows="1" itemSize="[1680,300]" rowItemSize="[[400,290]]" rowItemSpacing="[[24,0]]" showRowLabel="[false]" rowFocusAnimationStyle="floatingFocus" focusBitmapBlendColor="0x1AC4D8FF" visible="false" />
+        <Label id="castTitle" text="Cast &amp; Crew" height="44" color="0xE8F3FAFF" visible="false">
+          <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+        </Label>
+        <RowList id="castRow" itemComponentName="MediaPerson" numRows="1" itemSize="[1680,262]" rowItemSize="[[170,262]]" rowItemSpacing="[[20,0]]" showRowLabel="[false]" rowFocusAnimationStyle="floatingFocus" focusBitmapBlendColor="0x1AC4D8FF" visible="false" />
+        <Group id="facts" visible="false" />
+        <Label id="relatedTitle" text="More Like This" height="44" color="0xE8F3FAFF" visible="false">
+          <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+        </Label>
+        <RowList id="relatedRow" itemComponentName="MediaCard" numRows="1" itemSize="[1680,400]" rowItemSize="[[220,392]]" rowItemSpacing="[[24,0]]" showRowLabel="[false]" rowFocusAnimationStyle="floatingFocus" focusBitmapBlendColor="0x1AC4D8FF" visible="false" />
+        <Label id="titleCredit" height="60" width="1620" wrap="true" color="0x9EB5C9FF" visible="false">
+          <Font role="font" uri="font:SystemFontFile" size="17" />
+        </Label>
+      </Group>
     </Group>
     <!-- Sort, Filter, Browse by and card options, over the screen while one is open. -->
     <Group id="categoryPicker" visible="false">

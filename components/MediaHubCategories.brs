@@ -264,6 +264,7 @@ sub openPicker(mode as string, title as string, items as object, focusAt as inte
     m.categoryPicker.visible = true
     m.subs.active = false
     m.libBar.active = false
+    if m.buttons <> invalid then m.buttons.active = false
     m.categoryList.setFocus(true)
 end sub
 
@@ -346,6 +347,9 @@ sub onPickerPicked()
     else if m.pickerMode = "options"
         closeCategoryPicker()
         onCardOption(item)
+    else if m.pickerMode = "more" or m.pickerMode = "episode"
+        closeCategoryPicker()
+        onTitleMore(item)
     end if
 end sub
 
@@ -360,7 +364,9 @@ function closeCategoryPicker() as boolean
     if m.categoryPicker = invalid or not m.categoryPicker.visible then return false
     m.categoryPicker.visible = false
     m.pickerMode = ""
-    if m.view <> "browse"
+    if m.view = "title"
+        focusStop(m.stopAt)
+    else if m.view <> "browse"
         m.actions.setFocus(true)
     else if m.pickerFrom = "grid" and m.sub = "library"
         focusGrid()
@@ -376,7 +382,9 @@ end function
 sub onCardOption(item as object)
     card = item.card
     if card = invalid then return
-    if item.id = "details"
+    if item.id = "details" and m.view = "title"
+        openTitle(card, true)
+    else if item.id = "details"
         openCard(card)
     else if item.id = "watchlist"
         toggleWatchlist(card)
