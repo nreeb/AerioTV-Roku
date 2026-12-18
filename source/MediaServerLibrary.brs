@@ -189,3 +189,113 @@ function msPlexLink(cards as object, index as object) as integer
     end for
     return changed
 end function
+
+' ---- For You ----
+
+' The note under a card in My Requests, as the other AerioTV apps word it. requestStatus is the
+' request server's: 1 waiting for approval, 2 approved, 3 declined, 4 failed.
+function msRequestNote(requestStatus as integer, card as object) as string
+    if requestStatus = 3 then return "Declined"
+    if requestStatus = 4 then return "Failed"
+    if requestStatus = 1 then return "Waiting for approval"
+    status = msNumber(card.status)
+    if status = 3 and msTrue(card.downloading)
+        note = "Downloading"
+        if msNumber(card.percent) >= 0 then note = note + " " + msNumber(card.percent).toStr() + "%"
+        if msNumber(card.minutesLeft) > 0 then note = note + ", about " + msEtaText(msNumber(card.minutesLeft)) + " left"
+        return note
+    end if
+    if status = 5 or status = 4
+        if msText(card.ratingKey) <> "" then return "Ready"
+        return "Not in Plex yet"
+    end if
+    return "Searching"
+end function
+
+' New in Your Library's badge for what Plex added: a title, a season or episodes.
+function msNewTag(plexType as string) as string
+    if plexType = "season" then return "New Season"
+    if plexType = "episode" then return "New Episodes"
+    return "New"
+end function
+
+' One from each list in turn, skipping titles already taken, up to limit.
+function msInterleave(first as object, second as object, limit as integer, taken as object) as object
+    out = []
+    i = 0
+    while out.count() < limit and (i < first.count() or i < second.count())
+        for each list in [first, second]
+            if i < list.count() and out.count() < limit
+                card = list[i]
+                if taken[card.key] = invalid
+                    taken[card.key] = true
+                    out.push(card)
+                end if
+            end if
+        end for
+        i++
+    end while
+    return out
+end function
+
+' The playlist's titles in progress on this Roku, as cards of this kind. An episode stands for its
+' series.
+function msPlaylistProgressCards(progress as dynamic, kind as string) as object
+    out = []
+    seen = {}
+    for each entry in msArray(progress)
+        card = invalid
+        if kind = "movie" and entry.kind = "movie"
+            card = msCard({kind: "movie", title: msText(entry.title), playlistId: msText(entry.id), key: "playlist:" + msText(entry.id)})
+        else if kind = "series" and entry.kind = "episode" and msText(entry.seriesId) <> ""
+            card = msCard({kind: "series", title: msText(entry.seriesTitle), playlistId: msText(entry.seriesId), key: "playlist:" + msText(entry.seriesId)})
+        end if
+        if card <> invalid and seen[card.key] = invalid and msNumber(entry.duration) > 0
+            seen[card.key] = true
+            card.progress = msNumber(entry.position) / msNumber(entry.duration)
+            card.badge = "In Playlist"
+            out.push(card)
+        end if
+    end for
+    return out
+end function
+
+' The playlist's resume point for a title, in seconds, or 0.
+function msPlaylistResume(progress as dynamic, card as object) as object
+    for each entry in msArray(progress)
+        if entry.kind = "movie" and card.kind = "movie" and msText(entry.id) = msText(card.playlistId) then return {position: msNumber(entry.position), duration: msNumber(entry.duration)}
+    end for
+    return {position: 0, duration: 0}
+end function
+
+' ---- Hidden titles ----
+
+function msHiddenEntry(card as object) as object
+    return {key: card.key, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId, ratingKey: card.ratingKey, playlistId: card.playlistId, poster: card.poster}
+end function
+
+function msHiddenIndex(list as object, card as object) as integer
+    for i = 0 to list.count() - 1
+        entry = list[i]
+        if entry.key = card.key then return i
+        if entry.kind = card.kind and msSameTitle(entry, card) then return i
+    end for
+    return -1
+end function
+
+function msHiddenToggle(list as object, card as object) as object
+    out = []
+    out.append(list)
+    at = msHiddenIndex(out, card)
+    if at >= 0 then out.delete(at) else out.push(msHiddenEntry(card))
+    return out
+end function
+
+function msWithoutHidden(cards as object, list as object) as object
+    if list.count() = 0 then return cards
+    out = []
+    for each card in cards
+        if msHiddenIndex(list, card) < 0 then out.push(card)
+    end for
+    return out
+end function

@@ -128,6 +128,7 @@ function msBadgeColor(badge as string) as string
     if badge = "Requested" then return "0xFFB020FF"
     if instr(1, badge, "Downloading") = 1 then return "0x8B5CF6FF"
     if badge = "In Playlist" then return "0x0FB5AEFF"
+    if left(badge, 3) = "New" then return "0x1AC4D8FF"
     if instr(1, badge, "Plex") > 0 then return "0x22A861FF"
     return "0x2A2F3AFF"
 end function
@@ -278,7 +279,7 @@ function msPlexItem(raw as dynamic) as dynamic
     if plexType <> "movie" and plexType <> "show" and plexType <> "episode" and plexType <> "season" then return invalid
     media = msMap(msArray(item.Media)[0])
     part = msMap(msArray(media.Part)[0])
-    out = {ratingKey: msText(item.ratingKey), plexType: plexType, title: msText(item.title), year: msNumber(item.year), tmdbId: msPlexTmdbId(item), overview: msText(item.summary), thumb: msText(item.thumb), viewOffset: msSeconds(item.viewOffset), viewCount: msNumber(item.viewCount), duration: msSeconds(item.duration), partKey: msText(part.key), direct: msPlexPlayable(media, part), season: msNumber(item.parentIndex), episode: msNumber(item.index), showKey: msText(item.grandparentRatingKey), showTitle: msText(item.grandparentTitle), showThumb: msText(item.grandparentThumb), rating: msRatingValue(item.audienceRating), airDate: msText(item.originallyAvailableAt)}
+    out = {ratingKey: msText(item.ratingKey), plexType: plexType, title: msText(item.title), year: msNumber(item.year), tmdbId: msPlexTmdbId(item), overview: msText(item.summary), thumb: msText(item.thumb), viewOffset: msSeconds(item.viewOffset), viewCount: msNumber(item.viewCount), duration: msSeconds(item.duration), partKey: msText(part.key), direct: msPlexPlayable(media, part), season: msNumber(item.parentIndex), episode: msNumber(item.index), showKey: msText(item.grandparentRatingKey), showTitle: msText(item.grandparentTitle), showThumb: msText(item.grandparentThumb), rating: msRatingValue(item.audienceRating), airDate: msText(item.originallyAvailableAt), addedAt: msNumber(item.addedAt)}
     if out.rating <= 0 then out.rating = msRatingValue(item.rating)
     out.intro = invalid
     for each marker in msArray(item.Marker)

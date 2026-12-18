@@ -46,10 +46,14 @@ function openMediaHub(kind as string, open as string) as boolean
         password = m.xcPassword
     end if
     saved = []
+    progress = []
     for each entry in vodState(m.accountPreferences.vod)
         if entry.watchlist and not entry.hidden and (entry.kind = "movie" or entry.kind = "series") then saved.push(entry)
+        ' The playlist's titles in progress, for For You's Continue Watching and Resume buttons.
+        if not entry.hidden and (entry.kind = "movie" or entry.kind = "episode") and vodResumePosition(entry, entry.duration) > 0 then progress.push({kind: entry.kind, id: entry.id, title: entry.title, seriesId: entry.seriesId, seriesTitle: entry.seriesTitle, position: entry.position, duration: entry.duration, touch: entry.touch})
     end for
-    m.mediaHub.config = {kind: kind, open: open, xtream: xtream, baseUrl: m.baseUrl, apiKey: key, username: username, password: password, scope: m.accountIdentity, role: currentUserSettingsRole(), saved: saved, tmdbKey: textValue(m.registry.read("tmdbApiKey")), permissions: {movies: m.capabilities.movies = "allowed", series: m.capabilities.series = "allowed"}}
+    progress.sortBy("touch", "r")
+    m.mediaHub.config = {kind: kind, open: open, xtream: xtream, baseUrl: m.baseUrl, apiKey: key, username: username, password: password, scope: m.accountIdentity, role: currentUserSettingsRole(), saved: saved, progress: progress, tmdbKey: textValue(m.registry.read("tmdbApiKey")), permissions: {movies: m.capabilities.movies = "allowed", series: m.capabilities.series = "allowed"}}
     m.mediaHub.active = true
     m.mediaHub.setFocus(true)
     return true
