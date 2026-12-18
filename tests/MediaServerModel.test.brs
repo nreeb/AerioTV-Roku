@@ -231,6 +231,15 @@ sub libraryTests()
     if msSortId("bogus") <> "titleAsc" or msSortId("yearAsc") <> "yearAsc" then stop
     if msSortNeedsAll("titleAsc") or not msSortNeedsAll("ratingDesc") then stop
     if msSortOptions().count() <> 5 or msSortOptions()[4].label <> "Rating · Highest" then stop
+    ' The A to Z rail.
+    letters = msRailLetters()
+    if letters.count() <> 27 or letters[0] <> "#" or letters[1] <> "A" or letters[26] <> "Z" then stop
+    if msTitleLetter(msCard({title: "alien"})) <> "A" or msTitleLetter(msCard({title: "9 to 5"})) <> "#" then stop
+    if msTitleLetter(msCard({title: ""})) <> "#" then stop
+    railCards = msSortCards(cards, "titleAsc")
+    if msLetterIndex(railCards, "C") <> 2 or msLetterIndex(railCards, "Q") <> -1 then stop
+    if not msRailShown("titleAsc", "", false) or not msRailShown("titleDesc", "", false) then stop
+    if msRailShown("yearDesc", "", false) or msRailShown("titleAsc", "x", false) or msRailShown("titleAsc", "", true) then stop
     ' The header.
     if msLibraryHeading("movie", "", "") <> "All Movies" or msLibraryHeading("series", "", "") <> "All TV Shows" then stop
     if msLibraryHeading("movie", "dune", "") <> "Results" or msLibraryHeading("movie", "Pixar", "Pixar") <> "Pixar" then stop

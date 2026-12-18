@@ -561,6 +561,7 @@ sub drawGrid(cards as object)
     end if
     drawLibraryHeader()
     updateCredit()
+    if m.wantLetter <> invalid then jumpToLetter()
 end sub
 
 sub onGridFocused()
