@@ -19,10 +19,13 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
   <script type="text/brightscript" uri="MediaHub.brs" />
   <script type="text/brightscript" uri="MediaHubCategories.brs" />
+  <script type="text/brightscript" uri="MediaHubLibraryBar.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x081525FF" />
     <TopNavigation id="kinds" translation="[96,20]" availableWidth="1728" pillWidth="199" labelFontSize="22" />
     <TopNavigation id="subs" translation="[96,88]" availableWidth="1728" pillWidth="199" labelFontSize="20" allowUp="true" style="choice" />
+    <!-- Library's own tools, shown only in Library. -->
+    <TopNavigation id="libBar" translation="[96,146]" availableWidth="1728" pillWidth="240" labelFontSize="20" allowUp="true" style="choice" visible="false" />
     <Label id="status" translation="[96,150]" width="1728" height="34" horizAlign="center" font="font:SmallestSystemFont" color="0x9EB5C9FF" />
     <!-- TMDB's credit where its posters and art show, in the status line's place once titles are up. -->
     <Group id="credit" visible="false">
