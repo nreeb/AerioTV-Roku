@@ -12,6 +12,12 @@
     <Rectangle width="220" height="330" color="0x14283FFF" />
     <Label id="placeholder" translation="[14,110]" width="192" height="110" wrap="true" maxLines="3" horizAlign="center" font="font:SmallestSystemFont" color="0x9EB5C9FF" />
     <Poster id="poster" width="220" height="330" loadWidth="220" loadHeight="330" loadDisplayMode="scaleToZoom" />
+    <!-- Browse tile art: a collection's backdrop under a shade so its name reads, or a logo on a light plate, since a Poster can only tint a logo, not draw it white. -->
+    <Rectangle id="shade" width="220" height="330" color="0x0000004D" visible="false" />
+    <Rectangle id="shadeLow" translation="[0,190]" width="220" height="140" color="0x000000A6" visible="false" />
+    <Label id="artName" translation="[14,226]" width="192" height="90" wrap="true" maxLines="2" vertAlign="bottom" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" visible="false" />
+    <AerioSurface id="logoPlate" translation="[16,105]" width="188" height="120" radius="16" color="0xE8F3FAFF" visible="false" />
+    <Poster id="logo" translation="[32,121]" width="156" height="88" loadWidth="300" loadHeight="170" loadDisplayMode="scaleToFit" visible="false" />
     <Rectangle id="badgeFill" translation="[8,8]" height="34" visible="false" />
     <Label id="badge" translation="[16,8]" height="34" vertAlign="center" font="font:SmallestSystemFont" color="0x06121EFF" />
     <Rectangle id="progressTrack" translation="[0,322]" width="220" height="8" color="0x00000099" visible="false" />

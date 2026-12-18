@@ -16,12 +16,20 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
   <script type="text/brightscript" uri="MediaHub.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x081525FF" />
     <TopNavigation id="kinds" translation="[96,20]" availableWidth="1728" pillWidth="199" labelFontSize="22" />
     <TopNavigation id="subs" translation="[96,88]" availableWidth="1728" pillWidth="199" labelFontSize="20" allowUp="true" style="choice" />
     <Label id="status" translation="[96,150]" width="1728" height="34" horizAlign="center" font="font:SmallestSystemFont" color="0x9EB5C9FF" />
+    <!-- TMDB's credit where its posters and art show, in the status line's place once titles are up. -->
+    <Group id="credit" visible="false">
+      <Poster id="creditLogo" uri="pkg:/images/tmdb-logo.png" translation="[96,150]" width="137" height="18" loadDisplayMode="scaleToFit" />
+      <Label id="creditText" translation="[252,142]" width="1572" height="46" wrap="true" maxLines="2" vertAlign="center" color="0x9EB5C9FF">
+        <Font role="font" uri="font:SystemFontFile" size="17" />
+      </Label>
+    </Group>
     <RowList id="rows" translation="[96,190]" itemComponentName="MediaCard" numRows="2" itemSize="[1728,450]" rowItemSize="[[220,392]]" rowItemSpacing="[[24,0]]" showRowLabel="[true]" rowLabelOffset="[[0,12]]" vertFocusAnimationStyle="floatingFocus" rowFocusAnimationStyle="floatingFocus" rowLabelColor="0xE8F3FAFF" focusBitmapBlendColor="0x1AC4D8FF" />
     <MarkupGrid id="grid" translation="[120,200]" itemComponentName="MediaCard" numColumns="7" numRows="2" itemSize="[220,392]" itemSpacing="[24,30]" vertFocusAnimationStyle="floatingFocus" focusBitmapBlendColor="0x1AC4D8FF" visible="false" />
     <Group id="page" visible="false">

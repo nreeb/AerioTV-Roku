@@ -22,8 +22,10 @@
   <script type="text/brightscript" uri="pkg:/source/ProfilePlex.brs" />
   <script type="text/brightscript" uri="pkg:/source/DispatcharrSyncKey.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerSetup.brs" />
   <script type="text/brightscript" uri="pkg:/source/XtreamModel.brs" />
   <script type="text/brightscript" uri="MediaXtreamIndex.brs" />
+  <script type="text/brightscript" uri="MediaServerArtFetch.brs" />
   <script type="text/brightscript" uri="MediaServerTask.brs" />
 </component>
