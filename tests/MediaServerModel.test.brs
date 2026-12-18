@@ -50,6 +50,9 @@ sub rulesTests()
     if not msRequestsAllowed(true, "admin") or not msRequestsAllowed(true, "user") or not msRequestsAllowed(true, "") then stop
     if msRequestsAllowed(true, "child") or msRequestsAllowed(true, "Child") then stop
     if msRequestsAllowed(false, "admin") or msRequestsAllowed(false, "child") then stop
+    ' Background work waits while a video plays or buffers, not while one is paused or stopped.
+    if not msPlaybackBusy(["stopped", "playing"]) or not msPlaybackBusy(["buffering"]) then stop
+    if msPlaybackBusy(["paused", "stopped", "finished", "", "none"]) or msPlaybackBusy([]) then stop
 end sub
 
 sub listTests()

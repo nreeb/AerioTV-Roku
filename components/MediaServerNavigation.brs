@@ -103,5 +103,24 @@ end sub
 
 sub onMediaReadyDue()
     if userProfileGateClosed() or not mediaHubAllowed() then return
-    m.top.findNode("mediaReady").callFunc("check")
+    watcher = m.top.findNode("mediaReady")
+    ' Nothing in the background while a video plays: live TV, the playlist's titles or Plex.
+    if mediaPlaybackBusy()
+        watcher.callFunc("later")
+        return
+    end if
+    watcher.callFunc("check")
 end sub
+
+function mediaPlaybackBusy() as boolean
+    states = []
+    if m.video <> invalid then states.push(textValue(m.video.state))
+    for each path in [["onDemandPlayer", "mediaVideo"], ["mediaHub", "player", "video"]]
+        node = m.top
+        for each id in path
+            if node <> invalid then node = node.findNode(id)
+        end for
+        if node <> invalid then states.push(textValue(node.state))
+    end for
+    return msPlaybackBusy(states)
+end function
