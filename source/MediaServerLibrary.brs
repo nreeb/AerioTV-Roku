@@ -342,3 +342,33 @@ function msPersonCards(body as dynamic, kind as string, limit as integer) as obj
     end for
     return out
 end function
+
+' ---- Setup ----
+
+function msSectionsOn(sections as object, disabled as object) as object
+    off = msKeySet(disabled)
+    out = []
+    for each section in sections
+        if off[section.id] = invalid then out.push(section)
+    end for
+    return out
+end function
+
+' How this Roku reaches the server, from the address that answered.
+function msRouteLabel(connection as object) as string
+    if msTrue(connection.relay) then return "Plex Relay"
+    if msTrue(connection.local) then return "Home network"
+    return "Away from home"
+end function
+
+' The request server's line in Setup.
+function msSeerrState(store as object) as string
+    if msText(store.seerrUrl) = "" then return "Not connected"
+    if msText(store.seerrCookie) = "" then return "Sign-in needed"
+    return "Connected"
+end function
+
+function msOnOff(on as boolean) as string
+    if on then return "On"
+    return "Off"
+end function

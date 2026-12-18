@@ -17,7 +17,7 @@ function msProbeOrder(servers as object, wanted as string, limit = 24 as integer
             first = server.id = wanted
             if (pass = 0 and first) or (pass = 1 and not first and server.owned) or (pass = 2 and not first and not server.owned)
                 for each connection in server.connections
-                    if ordered.count() < limit then ordered.push({server: server, uri: connection.uri})
+                    if ordered.count() < limit then ordered.push({server: server, uri: connection.uri, local: msTrue(connection.local), relay: msTrue(connection.relay)})
                 end for
             end if
         end for

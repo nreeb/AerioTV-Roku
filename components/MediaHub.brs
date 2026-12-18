@@ -196,8 +196,14 @@ sub onTaskResult(event as object)
         onMarked(result)
     else if slot = "pin"
         onPin(result)
+    else if slot = "serverList"
+        onServerList(result)
+    else if slot = "sections"
+        if result.ok then m.settingSections = result.sections else m.settingSections = []
+        if m.view = "settings" then showSettings()
     else if slot = "servers"
         m.store = msStoreRead()
+        m.settingSections = invalid
         showSettings()
         if not result.ok then m.pageNote.text = result.message
     else if slot = "seerr"
@@ -838,6 +844,7 @@ end sub
 
 ' ---- Setup ----
 
+' Setup, in the other AerioTV apps' sections: Plex, Server, Request server, Profiles, Libraries.
 sub showSettings()
     m.view = "settings"
     m.pinClock.control = "stop"
@@ -849,40 +856,71 @@ sub showSettings()
     m.pageMeta.text = ""
     drawBadges([])
     m.pageNote.text = ""
-    plex = "Plex: not connected"
-    if m.store.plexToken <> ""
-        plex = "Signed in as " + m.store.plexUser
-        if m.store.serverName <> "" then plex += chr(10) + "Server: " + m.store.serverName
+    signedIn = m.store.plexToken <> ""
+    lines = ["Plex"]
+    if signedIn then lines.push("Signed in as " + m.store.plexUser) else lines.push("Browse and play your Plex libraries in AerioTV.")
+    if signedIn
+        lines.push("")
+        lines.push("Server")
+        if m.store.serverName <> ""
+            route = msText(m.store.serverRoute)
+            if route <> "" then lines.push(m.store.serverName + " · " + route) else lines.push(m.store.serverName)
+            if route = "Plex Relay" then lines.push("Away from home, Plex sends video through its relay, which is slower.")
+        else
+            lines.push("No server chosen")
+        end if
     end if
-    requests = "Request server: not connected"
-    if msHasSeerr(m.store) then requests = "Request server: " + m.store.seerrUrl
-    m.pageText.text = "Browse and play your Plex libraries in AerioTV." + chr(10) + plex + chr(10) + chr(10) + "Find and request movies and shows. Signs in with your Plex account." + chr(10) + requests
+    lines.push("")
+    lines.push("Request server")
+    if msText(m.store.seerrUrl) <> "" then lines.push(m.store.seerrUrl + " · " + msSeerrState(m.store)) else lines.push("Find and request movies and shows. Signs in with your Plex account.")
+    m.pageText.text = lines.join(chr(10))
     actions = []
-    if m.store.plexToken = ""
+    if not signedIn
         actions.push({label: "Sign In to Plex", id: "signin"})
     else
-        actions.push({label: "Reconnect", id: "servers"})
-        actions.push({label: "Server Address", id: "address"})
-        if msHasSeerr(m.store) then actions.push({label: "Disconnect", id: "disconnect"})
         actions.push({label: "Sign Out", id: "signout"})
+        if m.store.serverName <> "" then actions.push({label: "Reconnect", id: "servers"})
+        if m.store.serverName = "" then actions.push({label: "Choose Server", id: "chooseServer"}) else actions.push({label: "Change Server", id: "chooseServer"})
+        actions.push({label: "Request Server Address", id: "address"})
+        if msHasSeerr(m.store) then actions.push({label: "Disconnect Request Server", id: "disconnect"})
     end if
-    if msHasSeerr(m.store)
-        state = "Off"
-        if m.store.notify then state = "On"
-        actions.push({label: "Notify Me When Ready: " + state, id: "notify"})
+    if msHasSeerr(m.store) then actions.push({label: "Notify Me When Ready: " + msOnOff(msTrue(m.store.notify)), id: "notify"})
+    ' Profiles: only where this Roku has profiles.
+    if msOwnSection() <> ""
+        separate = msSeparateAccounts()
+        actions.push({label: "Separate Plex account for each profile: " + msOnOff(separate), id: "separate"})
+        if separate and signedIn then actions.push({label: "Apply to All Profiles", id: "applyAll"})
+    end if
+    ' Libraries: one switch each, once Plex has listed them.
+    if msHasPlex(m.store)
+        if m.settingSections = invalid
+            runTask("sections", {op: "plexSections"})
+        else
+            off = msKeySet(msArray(m.store.disabledLibraries))
+            for each section in m.settingSections
+                actions.push({label: section.title + ": " + msOnOff(off[section.id] = invalid), id: "library", section: section.id})
+            end for
+        end if
     end if
     if msConfigured() then actions.push({label: "Browse Libraries", id: "browse"})
+    at = 0
+    if m.actionList <> invalid and m.view = "settings" then at = m.actions.itemFocused
     setActions(actions)
+    if at > 0 and at < actions.count() then m.actions.jumpToItem = at
     m.actions.setFocus(true)
 end sub
 
 sub onSetting(id as string)
+    action = m.actionList[m.actions.itemSelected]
     if id = "signin"
         m.pageNote.text = "Contacting Plex..."
         runTask("pin", {op: "pinCreate"})
     else if id = "servers"
         m.pageNote.text = "Connecting..."
-        runTask("servers", {op: "plexServers"})
+        runTask("servers", {op: "plexServers", wanted: m.store.serverId})
+    else if id = "chooseServer"
+        m.pageNote.text = "Asking Plex for your servers..."
+        runTask("serverList", {op: "plexServerList"})
     else if id = "address"
         askText("Request server address", m.store.seerrUrl, "onAddressText")
     else if id = "disconnect"
@@ -890,17 +928,62 @@ sub onSetting(id as string)
         m.homeRows = {}
         showSettings()
     else if id = "signout"
-        msStoreWrite({plexToken: "", plexUser: "", serverId: "", serverName: "", serverUri: "", serverToken: "", seerrUrl: "", seerrCookie: "", watchlist: [], board: {}})
+        msStoreWrite({plexToken: "", plexUser: "", serverId: "", serverName: "", serverUri: "", serverToken: "", serverRoute: "", seerrUrl: "", seerrCookie: "", watchlist: [], board: {}})
         m.homeRows = {}
         m.libraries = {}
+        m.settingSections = invalid
         showSettings()
     else if id = "notify"
         msStoreWrite({notify: not m.store.notify})
+        showSettings()
+    else if id = "separate"
+        msSetSeparateAccounts(not msSeparateAccounts())
+        showSettings()
+    else if id = "applyAll"
+        msApplyToAllProfiles()
+        m.pageNote.text = "Every profile now uses this Plex sign-in."
+        showSettings()
+        m.pageNote.text = "Every profile now uses this Plex sign-in."
+    else if id = "library"
+        m.store = msStoreWrite({disabledLibraries: msToggleName(msArray(m.store.disabledLibraries), action.section)})
+        ' The rows and grids came from the old set of libraries.
+        m.homeRows = {}
+        m.libraries = {}
+        m.plexIndex = {}
         showSettings()
     else if id = "browse"
         m.sub = "foryou"
         showBrowse()
     end if
+end sub
+
+sub onServerList(result as object)
+    m.pageNote.text = ""
+    if not result.ok or result.servers.count() = 0
+        m.pageNote.text = "No Plex servers found on this account."
+        if not result.ok then m.pageNote.text = result.message
+        return
+    end if
+    items = []
+    at = 0
+    for each server in result.servers
+        whose = "Shared with you"
+        if msTrue(server.owned) then whose = "Your server"
+        if server.id = m.store.serverId then at = items.count()
+        items.push({label: server.name + "  ·  " + whose, id: server.id})
+    end for
+    title = "Choose Server"
+    if m.store.serverName <> "" then title = "Change Server"
+    openPicker("server", title, items, at)
+end sub
+
+sub onServerPicked(item as object)
+    m.pageNote.text = "Connecting..."
+    m.homeRows = {}
+    m.libraries = {}
+    m.plexIndex = {}
+    m.settingSections = invalid
+    runTask("servers", {op: "plexServers", wanted: item.id, only: true})
 end sub
 
 sub onAddressText()
