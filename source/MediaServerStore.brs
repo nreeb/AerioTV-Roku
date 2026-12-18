@@ -139,3 +139,28 @@ function msConfigured() as boolean
     store = msStoreRead()
     return msHasPlex(store) or msHasSeerr(store)
 end function
+
+' Setup's "Separate Plex account for each profile".
+function msSeparateAccounts() as boolean
+    return msTrue(msHousehold().separate)
+end function
+
+sub msSetSeparateAccounts(on as boolean)
+    msHouseholdWrite({separate: on})
+end sub
+
+' Setup's "Apply to All Profiles": this profile's sign-in becomes the shared one and every
+' profile's own sign-in is dropped, so all of them use it.
+sub msApplyToAllProfiles()
+    data = msStoreRead()
+    shared = CreateObject("roRegistrySection", "AerioTVMedia")
+    shared.write("state", FormatJson(data))
+    shared.flush()
+    registry = CreateObject("roRegistry")
+    for each name in registry.getSectionList()
+        if left(name, 13) = "AerioTVMedia."
+            registry.delete(name)
+        end if
+    end for
+    registry.flush()
+end sub

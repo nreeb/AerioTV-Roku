@@ -386,6 +386,9 @@ sub onPickerPicked()
     else if m.pickerMode = "options"
         closeCategoryPicker()
         onCardOption(item)
+    else if m.pickerMode = "server"
+        closeCategoryPicker()
+        onServerPicked(item)
     else if m.pickerMode = "more" or m.pickerMode = "episode"
         closeCategoryPicker()
         onTitleMore(item)
