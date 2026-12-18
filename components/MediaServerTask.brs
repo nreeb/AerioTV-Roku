@@ -583,19 +583,28 @@ function opCollection(request as object) as object
     ' The library shows first; the playlist and request server fill in behind it.
     publishCards(mergeCards([mine]))
     print "AerioTV media: collection plex "; mine.count(); " in "; clock.totalMilliseconds(); " ms"
+    ' A big playlist can hold hundreds of titles for one word. The first page of every word comes
+    ' before any deeper page, and the grid grows after each one, so titles show within seconds.
     playlist = []
+    words = []
     for each word in collection.search
-        ' A big playlist can hold hundreds of titles for one word, so read a few full pages.
-        for page = 1 to 4
-            found = playlistCards("movie", word, 100, page)
-            for each card in found
-                if msCollectionMatches(collection, card.title) then playlist.push(card)
-            end for
-            if m.top.cancelRequested or not m.more then exit for
-        end for
-        publishCards(mergeCards([mine, playlist]))
+        words.push({word: word, more: true})
     end for
-    print "AerioTV media: collection playlist "; playlist.count(); " in "; clock.totalMilliseconds(); " ms"
+    for page = 1 to 4
+        for each entry in words
+            if entry.more and not m.top.cancelRequested and clock.totalMilliseconds() < 30000
+                found = playlistCards("movie", entry.word, 100, page)
+                entry.more = m.more
+                for each card in found
+                    if msCollectionMatches(collection, card.title) then playlist.push(card)
+                end for
+                ' Redrawing hundreds of tiles costs the screen, so deeper pages wait for the whole pass.
+                if page = 1 and found.count() > 0 then publishCards(mergeCards([mine, playlist]))
+            end if
+        end for
+        if page > 1 then publishCards(mergeCards([mine, playlist]))
+        print "AerioTV media: collection playlist page "; page; ": "; playlist.count(); " in "; clock.totalMilliseconds(); " ms"
+    end for
     others = []
     if requestsOn()
         for each word in collection.keywords
@@ -610,6 +619,7 @@ function opCollection(request as object) as object
     end if
     cards = mergeCards([mine, playlist, others])
     publishCards(cards)
+    print "AerioTV media: collection requestable "; others.count(); ", shown "; cards.count(); " in "; clock.totalMilliseconds(); " ms"
     ' A tagged title may be on the playlist under a name with none of the words. Each check is
     ' its own search, so only the first few are worth the wait.
     count = 0
@@ -624,6 +634,7 @@ function opCollection(request as object) as object
             end if
         end if
     end for
+    print "AerioTV media: collection done in "; clock.totalMilliseconds(); " ms"
     return {ok: true, cards: cards}
 end function
 
