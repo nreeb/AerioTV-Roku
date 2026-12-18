@@ -574,7 +574,7 @@ sub drawTitleActions()
         end for
     end if
     label = "Add to Watchlist"
-    if msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 then label = "Remove from Watchlist"
+    if msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 or msText(card.plexWatch) <> "" then label = "Remove from Watchlist"
     actions.push({label: label, id: "watchlist"})
     for each entry in msArray(msMap(m.store.board).ready)
         if entry.kind = card.kind and msSameTitle(entry, card) then actions.push({label: "Remove from Ready to Watch", id: "dismiss"})
@@ -637,7 +637,10 @@ end function
 sub toggleWatchlist(card as object)
     m.store = msStoreRead()
     saved = msWatchIndex(m.saved, savedShape(card))
-    if saved >= 0 or msWatchIndex(m.store.watchlist, card) >= 0
+    plexKey = msText(card.plexWatch)
+    removing = saved >= 0 or msWatchIndex(m.store.watchlist, card) >= 0 or plexKey <> ""
+    if removing
+        card.plexWatch = ""
         if saved >= 0
             m.top.watchlistRemoved = m.saved[saved]
             m.saved.delete(saved)
@@ -646,6 +649,8 @@ sub toggleWatchlist(card as object)
     else
         m.store = msStoreWrite({watchlist: msWatchToggle(m.store.watchlist, card)})
     end if
+    ' The Plex watchlist follows, when this profile is signed in to Plex.
+    if m.store.plexToken <> "" then runTask("plexWatch", {op: "plexWatch", on: not removing, key: plexKey, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId})
     m.homeRows = {}
     at = m.actions.itemFocused
     drawTitleActions()

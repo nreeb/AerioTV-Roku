@@ -40,6 +40,13 @@ sub listTests()
     if msCollections(12)[0].id <> "christmas" or msCollections(10)[0].id <> "halloween" then stop
     halloween = msCollection("halloween")
     if not msCollectionMatches(halloween, "The Ghosts of Summer") or msCollectionMatches(halloween, "Ghostbusters Again") then stop
+    body = ParseJson("{" + chr(34) + "MediaContainer" + chr(34) + ":{" + chr(34) + "Metadata" + chr(34) + ":[{" + chr(34) + "ratingKey" + chr(34) + ":" + chr(34) + "abc1" + chr(34) + "," + chr(34) + "type" + chr(34) + ":" + chr(34) + "movie" + chr(34) + "," + chr(34) + "title" + chr(34) + ":" + chr(34) + "Heat" + chr(34) + "," + chr(34) + "year" + chr(34) + ":1995,"+ chr(34) + "Guid" + chr(34) + ":[{" + chr(34) + "id" + chr(34) + ":" + chr(34) + "tmdb://949" + chr(34) + "}]},{" + chr(34) + "ratingKey" + chr(34) + ":" + chr(34) + "abc3" + chr(34) + "," + chr(34) + "type" + chr(34) + ":" + chr(34) + "episode" + chr(34) + "," + chr(34) + "title" + chr(34) + ":" + chr(34) + "X" + chr(34) + "}]}}")
+    watched = msPlexWatchItems(body)
+    if watched.count() <> 1 or watched[0].discoverKey <> "abc1" or watched[0].tmdbId <> "949" or watched[0].kind <> "movie" then stop
+    if msPlexWatchItems("nope").count() <> 0 then stop
+    if msPlexWatchPick(watched, {kind: "movie", title: "Heat", year: 1995, tmdbId: ""}) = invalid then stop
+    if msPlexWatchPick(watched, {kind: "series", title: "Heat", year: 1995, tmdbId: ""}) <> invalid then stop
+    if msPlexWatchPick(watched, {kind: "movie", title: "Heat", year: 2001, tmdbId: ""}) <> invalid then stop
     one = msCard({title: "Up", year: 2009, tmdbId: "1", ratingKey: "5"})
     list = msWatchToggle([], one)
     if list.count() <> 1 or msWatchToggle(list, one).count() <> 0 then stop
