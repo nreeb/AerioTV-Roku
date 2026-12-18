@@ -403,3 +403,80 @@ function msRailShown(sortId as string, query as string, narrowed as boolean) as 
     id = msSortId(sortId)
     return (id = "titleAsc" or id = "titleDesc") and query = "" and not narrowed
 end function
+
+' ---- Provider pills in search ----
+
+' The playlist's providers by id for the search pills: active, unlocked and not the built-in
+' "custom" account, in id order.
+function msProviders(accounts as dynamic) as object
+    rows = []
+    for each row in msArray(accounts)
+        if type(row) = "roAssociativeArray"
+            id = msNumber(row.id)
+            name = msText(row.name).trim()
+            if id > 0 and not msTrue(row.locked) and row.is_active <> false and lcase(name) <> "custom"
+                if name = "" then name = "Provider " + id.toStr()
+                rows.push({id: id, name: name})
+            end if
+        end if
+    end for
+    rows.sortBy("id")
+    out = []
+    for each row in rows
+        out.push({id: row.id.toStr(), name: row.name})
+    end for
+    return out
+end function
+
+' "All Providers" and one pill each, only when there are two or more to pick from.
+function msProviderPills(providers as object) as object
+    if providers = invalid or providers.count() < 2 then return []
+    out = ["All Providers"]
+    for each provider in providers
+        out.push(provider.name)
+    end for
+    return out
+end function
+
+' ---- Plex watch state from playlist playback ----
+
+' Watched at 90 percent, as the other AerioTV apps count it.
+function msWatchedAt(position as integer, duration as integer) as boolean
+    return duration > 0 and position >= duration * 0.9
+end function
+
+' Whether a position in the playlist's copy means the same moment in Plex's: within two minutes or
+' five percent. An unknown length counts as different.
+function msSameLength(playing as integer, server as integer) as boolean
+    if playing <= 0 or server <= 0 then return false
+    slack = 120
+    if server * 0.05 > slack then slack = int(server * 0.05)
+    return abs(playing - server) <= slack
+end function
+
+' Plex's copy of a playlist title: the same TMDB id, else the same name and year.
+function msPlexCopy(items as object, tmdbId as string, title as string, year as integer) as dynamic
+    named = invalid
+    wanted = msCleanTitle(title)
+    for each item in items
+        if tmdbId <> "" and item.tmdbId = tmdbId then return item
+        if named = invalid and wanted <> "" and msCleanTitle(item.title) = wanted and (year = 0 or item.year = 0 or item.year = year) then named = item
+    end for
+    return named
+end function
+
+' A playlist name as Plex would file it: no "EN - " prefix, bracketed tags or trailing year.
+function msSearchTitle(raw as string) as string
+    text = CreateObject("roRegex", "^\s*[A-Za-z0-9]{2,4}\s*(\||:| - )\s*", "").replace(raw, "")
+    text = CreateObject("roRegex", "[\(\[][^\)\]]*[\)\]]", "").replaceAll(text, " ")
+    text = CreateObject("roRegex", "\s[-|]\s*(19|20)[0-9]{2}\s*$", "").replace(text, "")
+    return CreateObject("roRegex", "\s+", "").replaceAll(text, " ").trim()
+end function
+
+' One episode of a Plex show's episodes by its season and episode numbers.
+function msPlexEpisode(items as object, season as integer, episode as integer) as dynamic
+    for each item in items
+        if item.season = season and item.episode = episode then return item
+    end for
+    return invalid
+end function

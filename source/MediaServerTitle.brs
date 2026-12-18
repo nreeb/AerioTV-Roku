@@ -40,7 +40,7 @@ function msTitleMeta(year as integer, minutes as integer, genres as object, rati
 end function
 
 function msEmptyDetails() as object
-    return {backdrop: "", minutes: 0, genres: [], rating: 0.0, released: "", directors: [], cast: [], countries: [], seasons: 0, episodes: 0, trailer: "", nextEpisode: invalid}
+    return {backdrop: "", minutes: 0, genres: [], rating: 0.0, released: "", directors: [], cast: [], countries: [], seasons: 0, episodes: 0, trailer: "", nextEpisode: invalid, requestEnded: 0}
 end function
 
 ' What the request server says about a title, from its movie or tv answer.
@@ -80,6 +80,7 @@ function msSeerrDetails(raw as dynamic) as object
     for each video in msArray(o.relatedVideos)
         if out.trailer = "" and msText(video.type) = "Trailer" and msText(video.site) = "YouTube" and msText(video.key) <> "" then out.trailer = msText(video.key)
     end for
+    out.requestEnded = msRequestEnded(msMap(o.mediaInfo).requests)
     nextAir = msMap(o.nextEpisodeToAir)
     if msText(nextAir.airDate) <> "" then out.nextEpisode = {season: msNumber(nextAir.seasonNumber), episode: msNumber(nextAir.episodeNumber), airDate: msText(nextAir.airDate)}
     return out
@@ -250,4 +251,19 @@ end function
 function msEtaText(minutes as integer) as string
     if minutes < 60 then return minutes.toStr() + " min"
     return msRuntimeText(minutes)
+end function
+
+' 1 when this title's requests all ended without arriving (declined 3 or failed 4), so My
+' Requests can let it go; 0 while any is still waiting or approved.
+function msRequestEnded(requests as dynamic) as integer
+    ended = 0
+    for each request in msArray(requests)
+        status = msNumber(msMap(request).status)
+        if status = 3 or status = 4
+            ended = 1
+        else if status = 1 or status = 2
+            return 0
+        end if
+    end for
+    return ended
 end function

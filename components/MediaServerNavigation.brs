@@ -128,3 +128,19 @@ function mediaPlaybackBusy() as boolean
     end for
     return msPlaybackBusy(states)
 end function
+
+' Tells Plex what was watched from the playlist, once per playback, when Setup's "Update Plex from
+' playlist playback" is on and Plex has the title.
+sub reportPlaylistToPlex(item as object, progress as object, identity as string)
+    if m.plexReported = identity then return
+    if item.kind <> "movie" and item.kind <> "episode" then return
+    store = msStoreRead()
+    if not msHasPlex(store) or store.playlistWatch = false then return
+    m.plexReported = identity
+    position = int(progress.position)
+    if progress.finished = true then position = int(progress.duration)
+    task = CreateObject("roSGNode", "MediaServerTask")
+    task.request = {op: "playlistPlayed", kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt(), position: position, duration: int(progress.duration)}
+    task.control = "RUN"
+    m.plexWatchTask = task
+end sub

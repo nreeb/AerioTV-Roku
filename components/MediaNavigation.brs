@@ -618,6 +618,7 @@ sub onMediaProgress(event as object)
         played = not m.mediaHistoryRecorded and (progress.state = "playing" and progress.position > 0 or progress.finished)
         if progress.state = "playing" and progress.position > 0 then rememberVodUnsupported(progress.identity, false)
         saveVodChange(m.mediaItem, {position: position, duration: int(progress.duration), watched: finished}, played)
+        if final then reportPlaylistToPlex(m.mediaItem, progress, m.mediaIdentity)
         return
     end if
     if progress.mode = "catchup" then saveArchiveBookmarkProgress(progress)

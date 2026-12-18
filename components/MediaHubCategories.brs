@@ -120,11 +120,19 @@ sub drawGenres()
     pills = msGenrePills(names, hiddenGroups())
     ' The Hidden pill, last, while Filter's Hidden row is checked and titles are hidden.
     if plain and hiddenPillOn() then pills.push("Hidden")
-    m.genres.visible = plain and pills.count() > 1
-    if not m.genres.visible then return
     now = categoryNow()
     if hiddenShown() then now = "Hidden"
-    key = m.kind + "|" + now + "|" + pills.join("|")
+    ' While searching, the row holds the provider pills instead.
+    m.pillMode = "genres"
+    if m.sub = "library" and m.query <> "" and m.listCard = invalid and m.providers <> invalid
+        pills = msProviderPills(m.providers.list)
+        m.pillMode = "providers"
+        now = providerName()
+        plain = pills.count() > 0
+    end if
+    m.genres.visible = plain and pills.count() > 1
+    if not m.genres.visible then return
+    key = m.pillMode + "|" + m.kind + "|" + now + "|" + pills.join("|")
     if m.genresDrawn = key then return
     m.genresDrawn = key
     content = CreateObject("roSGNode", "ContentNode")
@@ -162,6 +170,10 @@ sub onGenrePicked()
     name = ""
     if picked[1] > 0 then name = m.genrePills[picked[1]]
     if m.hiddenView = invalid then m.hiddenView = {}
+    if m.pillMode = "providers"
+        pickProvider(picked[1])
+        return
+    end if
     if name = "Hidden" and picked[1] = m.genrePills.count() - 1 and hiddenPillOn()
         ' Hidden lists the hidden titles; pressed again, back to the library.
         m.hiddenView[m.kind] = not hiddenShown()
@@ -518,4 +530,27 @@ sub jumpToLetter()
     if at < 0 then return
     m.grid.jumpToItem = at
     m.grid.setFocus(true)
+end sub
+
+' ---- Provider pills ----
+
+' The picked provider's name for the pills, or "" for All Providers.
+function providerName() as string
+    id = msText(m.providerFor[m.kind])
+    if id = "" or m.providers = invalid then return ""
+    for each provider in msArray(m.providers.list)
+        if provider.id = id then return provider.name
+    end for
+    return ""
+end function
+
+' Picks a provider (the first pill is All Providers; the picked one again clears it) and searches again.
+sub pickProvider(index as integer)
+    id = ""
+    if index > 0 and index <= msArray(m.providers.list).count() then id = m.providers.list[index - 1].id
+    if id = msText(m.providerFor[m.kind]) then id = ""
+    m.providerFor[m.kind] = id
+    m.genresDrawn = ""
+    showLibrary()
+    m.genres.setFocus(true)
 end sub
