@@ -20,6 +20,7 @@ sub runMediaRequest()
     if op = "home" then result = opHome(request)
     if op = "library" then result = opLibrary(request)
     if op = "collection" then result = opCollection(request)
+    if op = "categories" then result = opCategories(request)
     if op = "ready" then result = opReady()
     if op = "xtreamIndex" then result = opXtreamIndex(request)
     if op = "search" then result = opSearch(request)
@@ -543,13 +544,17 @@ function opLibrary(request as object) as object
         number = "2"
     end if
     sources = request.sources
+    category = msText(request.category)
     if sources = invalid
         sources = []
-        for each section in msPlexSections(plexGet("/library/sections"))
-            if section.kind = plexType then sources.push({id: section.id, offset: 0, page: 1, done: false, buffer: []})
-        end for
+        ' A playlist category lists that category's titles only; the media server has none.
+        if category = ""
+            for each section in msPlexSections(plexGet("/library/sections"))
+                if section.kind = plexType then sources.push({id: section.id, offset: 0, page: 1, done: false, buffer: []})
+            end for
+        end if
         playlist = m.top.playlist
-        if playlist <> invalid and msText(playlist.baseUrl) <> "" then sources.push({id: "playlist", offset: 0, page: 1, done: false, buffer: []})
+        if playlist <> invalid and msText(playlist.baseUrl) <> "" then sources.push({id: "playlist", offset: 0, page: 1, done: false, buffer: [], category: category})
     end if
     for each source in sources
         if not source.done and source.buffer.count() = 0
@@ -580,13 +585,42 @@ sub playlistBatch(kind as string, source as object)
         m.timeout = 10000
         m.maxResponseBytes = 4194304
         m.more = false
-        batch = dispatcharrCards(kind, "page_size=60&ordering=name&page=" + source.page.toStr())
+        filter = ""
+        if msText(source.category) <> "" then filter = "&category=" + msEncode(source.category)
+        batch = dispatcharrCards(kind, "page_size=60&ordering=name&page=" + source.page.toStr() + filter)
         source.page++
         source.done = not m.more
     end if
     source.buffer = batch
     if batch.count() = 0 then source.done = true
 end sub
+
+' The playlist's own categories for this kind, from the providers it has turned on, by name.
+function opCategories(request as object) as object
+    source = m.top.playlist
+    if source = invalid or msText(source.baseUrl) = "" or source.xtream = true then return {ok: false, kind: request.kind, names: []}
+    m.base = normalizeBaseUrl(source.baseUrl)
+    m.key = source.apiKey
+    m.timeout = 10000
+    m.deadlineMs = invalid
+    m.maxResponseBytes = 8388608
+    categoryType = "movie"
+    if request.kind = "series" then categoryType = "series"
+    accounts = requestPages("/api/m3u/accounts/")
+    rows = requestPages("/api/vod/categories/?category_type=" + categoryType)
+    if accounts = invalid or rows = invalid then return {ok: false, kind: request.kind, names: []}
+    names = []
+    seen = {}
+    for each row in vodEnabledCategories(rows, vodEnabledProviders(accounts), categoryType)
+        name = msText(row.name)
+        if name <> "" and seen[lcase(name)] = invalid
+            seen[lcase(name)] = true
+            names.push(name)
+        end if
+    end for
+    names.sort("i")
+    return {ok: true, kind: request.kind, names: names}
+end function
 
 ' ---- Holiday collections ----
 
