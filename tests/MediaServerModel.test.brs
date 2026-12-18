@@ -38,6 +38,7 @@ sub main()
     if msStallTick(watch, 20, true, true) then stop
     if not msStallTick(watch, 32, true, true) then stop
     listTests()
+    setupTests()
     profilePlexTests()
     promptTests()
     print "ALL TESTS PASSED"
@@ -104,4 +105,28 @@ sub profilePlexTests()
     if not profilePlexIsNews(part, invalid) or profilePlexIsNews(part, 5) or not profilePlexIsNews(part, 4) then stop
     gone = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {removed: true, changedAt: 9}}}}})
     if profilePlexIsNews(gone, invalid) or not profilePlexIsNews(gone, 5) then stop
+end sub
+
+sub setupTests()
+    if msSetupStep("admin", false, false, "") <> "offer" then stop
+    if msSetupStep("user", false, false, "Home") <> "finish" then stop
+    if msSetupStep("child", false, false, "") <> "skip" then stop
+    if msSetupStep("restricted", false, false, "") <> "skip" then stop
+    if msSetupStep("admin", true, false, "") <> "skip" then stop
+    if msSetupStep("admin", false, true, "Home") <> "skip" then stop
+    copy = msSetupCopy("finish", "Basement")
+    if copy.message <> "Your home uses Plex on Basement. Sign in to finish." or copy.buttons[1] <> "Skip for Now" then stop
+    if msSetupCopy("offer", "").title <> "Movies and TV from your own servers" then stop
+    if msSetupPinText("AB12") <> "On a phone or computer, go to plex.tv/link and enter AB12" then stop
+    if msSetupFoundCopy("Basement", "http://10.0.0.5:5055").buttons[0] <> "Use It" then stop
+    if msSetupFoundCopy("Basement", "").buttons.count() <> 1 then stop
+    if msSetupAsksSameAccount(1) or not msSetupAsksSameAccount(2) then stop
+    if msHostOf("https://192-168-1-5.abc123.plex.direct:32400") <> "192.168.1.5" then stop
+    if msHostOf("http://Media.Local:9191/api?x=1") <> "media.local" then stop
+    if msHostOf("http://user@host:1") <> "" then stop
+    if msHostOf("http://[fe80::1]:32400/") <> "[fe80::1]" then stop
+    found = msSeerrCandidates("10.0.0.9:5055", "https://10-0-0-9.h.plex.direct:32400", "http://10.0.0.2:9191")
+    if found.count() <> 2 or found[0] <> "http://10.0.0.9:5055" or found[1] <> "http://10.0.0.2:5055" then stop
+    if msSeerrCandidates("", "", "").count() <> 0 then stop
+    if not msLooksLikeSeerr({version: "2.1.0"}) or msLooksLikeSeerr({}) or msLooksLikeSeerr(invalid) then stop
 end sub

@@ -16,6 +16,7 @@ sub runMediaRequest()
     if op = "pinCheck" then result = opPinCheck(request)
     if op = "plexServers" then result = opPlexServers()
     if op = "seerrSignIn" then result = opSeerrSignIn(request)
+    if op = "seerrFind" then result = opSeerrFind(request)
     if op = "home" then result = opHome(request)
     if op = "library" then result = opLibrary(request)
     if op = "collection" then result = opCollection(request)
@@ -232,6 +233,9 @@ function opAdoptAccount(request as object) as object
     if shared["plex"] <> invalid or shared["perProfile"] <> invalid
         msHouseholdWrite({separate: msMap(shared["perProfile"])["on"] = true, main: msOwnSection()})
     end if
+    ' What setup needs to say "Your home uses Plex on ..." and to find the request server.
+    plex = msMap(shared["plex"])
+    if plex.count() > 0 and plex["removed"] <> true then msHouseholdWrite({serverName: msText(plex["serverName"]), seerrUrl: msText(msMap(shared["seerr"])["url"])})
     part = profilePlexAccount(record.data)
     if part = invalid then return {ok: false}
     ownAt = invalid
@@ -252,6 +256,15 @@ function opAdoptAccount(request as object) as object
     end if
     if part.seerrUrl <> "" then opSeerrSignIn({address: part.seerrUrl})
     return {ok: true}
+end function
+
+' Setup: the first address that answers as a request server, a few seconds each.
+function opSeerrFind(request as object) as object
+    for each address in msSeerrCandidates(msText(request.synced), m.store.serverUri, msText(request.playlistUrl))
+        response = msHttp("GET", address + "/api/v1/status", {"Accept": "application/json"}, "", 2500)
+        if response.status = 200 and msLooksLikeSeerr(response.data) then return {ok: true, address: address}
+    end for
+    return {ok: false, address: ""}
 end function
 
 function opSeerrSignIn(request as object) as object
