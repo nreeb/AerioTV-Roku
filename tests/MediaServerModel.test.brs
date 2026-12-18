@@ -57,6 +57,7 @@ sub main()
     artTests()
     libraryTests()
     titleTests()
+    forYouTests()
     print "ALL TESTS PASSED"
 end sub
 
@@ -320,4 +321,38 @@ sub titleTests()
     if msEpisodeLine(42, "2021-03-03") <> "42m · Mar 3, 2021" or msEpisodeLine(0, "") <> "" then stop
     seasons = msEpisodeSeasons([{season: 2}, {season: 1}, {season: 2}])
     if seasons.count() <> 2 or seasons[0] <> 1 then stop
+end sub
+
+sub forYouTests()
+    ' My Requests' notes.
+    if msRequestNote(1, msCard({tmdbId: "1"})) <> "Waiting for approval" then stop
+    if msRequestNote(3, msCard({tmdbId: "1"})) <> "Declined" or msRequestNote(4, msCard({tmdbId: "1"})) <> "Failed" then stop
+    going = msCard({tmdbId: "1", status: 3, downloading: true, percent: 30})
+    going.minutesLeft = 12
+    if msRequestNote(2, going) <> "Downloading 30%, about 12 min left" then stop
+    if msRequestNote(2, msCard({tmdbId: "1", status: 5})) <> "Not in Plex yet" then stop
+    if msRequestNote(2, msCard({tmdbId: "1", status: 5, ratingKey: "4"})) <> "Ready" then stop
+    if msRequestNote(2, msCard({tmdbId: "1", status: 2})) <> "Searching" then stop
+    if msNewTag("season") <> "New Season" or msNewTag("episode") <> "New Episodes" or msNewTag("movie") <> "New" then stop
+    if msBadgeColor("New Season") <> "0x1AC4D8FF" then stop
+    ' Turns, no repeats, a limit.
+    a = [msCard({tmdbId: "1"}), msCard({tmdbId: "2"}), msCard({tmdbId: "3"})]
+    b = [msCard({tmdbId: "9"}), msCard({tmdbId: "2"})]
+    mixed = msInterleave(a, b, 4, {})
+    if mixed.count() <> 4 or mixed[0].tmdbId <> "1" or mixed[1].tmdbId <> "9" or mixed[2].tmdbId <> "2" or mixed[3].tmdbId <> "3" then stop
+    if msInterleave(a, b, 10, {"movie:1": true}).count() <> 3 then stop
+    ' The playlist's progress as cards, an episode standing for its series.
+    progress = [{kind: "movie", id: "7", title: "Up", position: 600, duration: 1200}, {kind: "episode", id: "8", title: "Pilot", seriesId: "3", seriesTitle: "Lost", position: 60, duration: 2400}, {kind: "episode", id: "9", title: "Two", seriesId: "3", seriesTitle: "Lost", position: 60, duration: 2400}]
+    movies = msPlaylistProgressCards(progress, "movie")
+    if movies.count() <> 1 or movies[0].playlistId <> "7" or movies[0].progress < 0.49 or movies[0].badge <> "In Playlist" then stop
+    shows = msPlaylistProgressCards(progress, "series")
+    if shows.count() <> 1 or shows[0].title <> "Lost" or shows[0].playlistId <> "3" then stop
+    if msPlaylistResume(progress, msCard({kind: "movie", playlistId: "7"})).position <> 600 then stop
+    if msPlaylistResume(progress, msCard({kind: "movie", playlistId: "1"})).position <> 0 then stop
+    ' Hidden titles.
+    hidden = msHiddenToggle([], msCard({title: "Up", year: 2009, tmdbId: "5"}))
+    if hidden.count() <> 1 or hidden[0].key <> "movie:5" then stop
+    kept = msWithoutHidden([msCard({title: "Up", year: 2009, playlistId: "4"}), msCard({title: "Heat", year: 1995})], hidden)
+    if kept.count() <> 1 or kept[0].title <> "Heat" then stop
+    if msHiddenToggle(hidden, msCard({title: "Up", year: 2009, tmdbId: "5"})).count() <> 0 then stop
 end sub

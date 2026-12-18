@@ -96,7 +96,9 @@ sub drawTitleButtons()
         if card.kind = "series"
             items.push({id: "playlistEpisodes", label: "Episodes in Playlist"})
         else
-            items.push({id: "playlist", label: "Play from Playlist"})
+            ' The playlist page resumes where this Roku left off.
+            resume = msPlaylistResume(m.top.config.progress, card)
+            items.push({id: "playlist", label: msPlayLabel("Playlist", resume.position, resume.duration, 0, 0)})
         end if
     end if
     if card.ratingKey <> ""

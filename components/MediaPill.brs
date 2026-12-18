@@ -3,7 +3,7 @@ sub showPill()
     if content = invalid then return
     label = m.top.findNode("label")
     label.text = content.title
-    picked = content.picked = true
+    picked = content.picked <> invalid and content.picked = true
     focused = m.top.rowListHasFocus and m.top.focusPercent > 0.5
     fill = "0x14283FFF"
     ink = "0xE8F3FAFF"

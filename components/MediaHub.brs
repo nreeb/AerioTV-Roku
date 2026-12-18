@@ -258,7 +258,7 @@ end sub
 sub askForHome()
     m.homeAge[m.kind] = CreateObject("roTimespan")
     m.quietHome = m.homeRows[m.kind] <> invalid
-    runTask("home", {op: "home", kind: m.kind, saved: m.saved, matchCache: m.matchCache})
+    runTask("home", {op: "home", kind: m.kind, saved: m.saved, matchCache: m.matchCache, progress: msArray(m.top.config.progress)})
 end sub
 
 ' What is on screen is asked for again each minute, so new titles get marked.
@@ -333,6 +333,7 @@ sub drawTiles()
     m.rows.rowHeights = [450]
     content = CreateObject("roSGNode", "ContentNode")
     m.shownRows = []
+    m.shownTitles = []
     for each row in msArtApply(m.tileRows, m.art, m.kind)
         parent = content.createChild("ContentNode")
         parent.title = row.title
@@ -340,6 +341,7 @@ sub drawTiles()
             cardNode(parent, card)
         end for
         m.shownRows.push(row.cards)
+        m.shownTitles.push(row.title)
     end for
     m.rows.content = content
     if content.getChildCount() > 0
@@ -413,7 +415,12 @@ sub drawRows()
     ' The Plex prompt is the first shelf, with its two buttons.
     prompt = msAsksForPlex()
     if prompt then rows.push({title: "Sign in to Plex to watch your library and see your own history.", cards: [msCard({kind: "action", key: "action:signin", title: "Sign In"}), msCard({kind: "action", key: "action:notnow", title: "Not Now"})]})
-    rows.append(msArray(m.homeRows[m.kind]))
+    hidden = hiddenTitles()
+    for each row in msArray(m.homeRows[m.kind])
+        ' Hidden titles stay out of every shelf.
+        cards = msWithoutHidden(row.cards, hidden)
+        if cards.count() > 0 then rows.push({title: row.title, cards: cards})
+    end for
     sizes = []
     heights = []
     for i = 0 to rows.count() - 1
@@ -432,6 +439,7 @@ sub drawRows()
     focused = m.rows.rowItemFocused
     content = CreateObject("roSGNode", "ContentNode")
     m.shownRows = []
+    m.shownTitles = []
     for each row in rows
         parent = content.createChild("ContentNode")
         parent.title = row.title
@@ -439,6 +447,7 @@ sub drawRows()
             cardNode(parent, card)
         end for
         m.shownRows.push(row.cards)
+        m.shownTitles.push(row.title)
     end for
     hadFocus = m.rows.hasFocus()
     m.rows.content = content
@@ -524,6 +533,7 @@ end sub
 sub drawGrid(cards as object)
     focused = m.grid.itemFocused
     narrowed = libraryNarrowed()
+    if hiddenShown() then cards = hiddenCards() else cards = msWithoutHidden(msArray(cards), hiddenTitles())
     shown = msSortCards(msArray(cards), sortNow())
     content = CreateObject("roSGNode", "ContentNode")
     for each card in shown
@@ -777,21 +787,38 @@ function onWatchlist(card as object) as boolean
     return msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 or msText(card.plexWatch) <> ""
 end function
 
-' The * key on a card: its options, as the other AerioTV apps' long press.
+' The * key on a card: its options, per shelf as the other AerioTV apps' long press.
 sub openCardOptions()
     card = invalid
+    shelf = "Library"
     if m.view <> "browse" then return
     if m.sub = "library" and m.grid.hasFocus() and m.shownGrid <> invalid
         card = m.shownGrid[m.grid.itemFocused]
+        if hiddenShown() then shelf = "Hidden"
     else if m.sub = "foryou" and m.rows.hasFocus() and m.shownRows <> invalid
         at = m.rows.rowItemFocused
-        if at <> invalid and at.count() = 2 and at[0] < m.shownRows.count() then card = m.shownRows[at[0]][at[1]]
+        if at <> invalid and at.count() = 2 and at[0] < m.shownRows.count()
+            card = m.shownRows[at[0]][at[1]]
+            shelf = m.shownTitles[at[0]]
+        end if
     end if
     if card = invalid or card.kind = "action" or card.kind = "brand" or card.kind = "collection" then return
     m.store = msStoreRead()
-    label = "Add to Watchlist"
-    if onWatchlist(card) then label = "Remove from Watchlist"
-    items = [{label: "Details", id: "details", card: card}, {label: label, id: "watchlist", card: card}]
+    watch = "Add to Watchlist"
+    if onWatchlist(card) then watch = "Remove from Watchlist"
+    items = [{label: "Details", id: "details", card: card}]
+    if shelf = "Continue Watching"
+        items.push({label: watch, id: "watchlist", card: card})
+        if card.ratingKey <> "" then items.push({label: "Remove from Continue Watching", id: "removeContinue", card: card})
+    else if shelf = "Watchlist"
+        items.push({label: "Hide", id: "hide", card: card})
+        items.push({label: "Remove from Watchlist", id: "watchlist", card: card})
+    else if shelf = "Hidden"
+        items.push({label: "Unhide", id: "hide", card: card})
+    else if shelf <> "New in Your Library"
+        items.push({label: watch, id: "watchlist", card: card})
+        items.push({label: "Hide", id: "hide", card: card})
+    end if
     openPicker("options", card.title, items, 0)
 end sub
 

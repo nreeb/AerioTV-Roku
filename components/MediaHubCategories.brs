@@ -21,7 +21,7 @@ end function
 
 ' Searching, or narrowed to a group or a Browse by pick: the cards say where each title plays from.
 function libraryNarrowed() as boolean
-    return m.query <> "" or m.listCard <> invalid or categoryNow() <> ""
+    return m.query <> "" or m.listCard <> invalid or categoryNow() <> "" or hiddenShown()
 end function
 
 sub initLibraryHeader()
@@ -74,7 +74,7 @@ sub drawLibBar()
     items = [{id: "search", label: "Search", enabled: true}]
     if m.query <> "" and m.listCard = invalid then items.push({id: "clear", label: "Clear  ×", enabled: true})
     items.push({id: "sort", label: "Sort", enabled: true})
-    if categoriesOffered() then items.push({id: "filter", label: "Filter", enabled: true})
+    if categoriesOffered() or hiddenTitles().count() > 0 then items.push({id: "filter", label: "Filter", enabled: true})
     items.push({id: "browseby", label: "Browse by", enabled: true})
     if m.listCard <> invalid
         label = m.listCard.title
@@ -93,20 +93,23 @@ end sub
 
 ' All, then the playlist's groups that are not hidden; hidden while searching or on a pick.
 sub drawGenres()
-    offered = categoriesOffered() and m.query = "" and m.listCard = invalid
-    if not offered
-        m.genres.visible = false
-        return
-    end if
-    names = m.categoryNames[m.kind]
-    if names = invalid
-        m.genres.visible = false
-        askForCategories()
-        return
+    plain = m.sub = "library" and m.query = "" and m.listCard = invalid
+    offered = categoriesOffered() and plain
+    names = []
+    if offered
+        names = m.categoryNames[m.kind]
+        if names = invalid
+            names = []
+            askForCategories()
+        end if
     end if
     pills = msGenrePills(names, hiddenGroups())
-    m.genres.visible = pills.count() > 1
+    ' The Hidden pill, last, while Filter's Hidden row is checked and titles are hidden.
+    if plain and hiddenPillOn() then pills.push("Hidden")
+    m.genres.visible = plain and pills.count() > 1
+    if not m.genres.visible then return
     now = categoryNow()
+    if hiddenShown() then now = "Hidden"
     key = m.kind + "|" + now + "|" + pills.join("|")
     if m.genresDrawn = key then return
     m.genresDrawn = key
@@ -144,8 +147,23 @@ sub onGenrePicked()
     if m.genrePills = invalid or picked = invalid or picked[1] >= m.genrePills.count() then return
     name = ""
     if picked[1] > 0 then name = m.genrePills[picked[1]]
-    ' The pill already picked clears it.
-    if name = categoryNow() then name = ""
+    if m.hiddenView = invalid then m.hiddenView = {}
+    if name = "Hidden" and picked[1] = m.genrePills.count() - 1 and hiddenPillOn()
+        ' Hidden lists the hidden titles; pressed again, back to the library.
+        m.hiddenView[m.kind] = not hiddenShown()
+        m.genresDrawn = ""
+        drawGrid(currentGridSource())
+        m.genres.setFocus(true)
+        return
+    end if
+    if hiddenShown()
+        m.hiddenView[m.kind] = false
+        m.genresDrawn = ""
+        if name = categoryNow() then drawGrid(currentGridSource())
+    else if name = categoryNow()
+        ' The pill already picked clears it.
+        name = ""
+    end if
     pickCategory(name)
     m.genres.setFocus(true)
 end sub
@@ -284,13 +302,16 @@ sub openSort()
 end sub
 
 sub openFilter()
-    names = m.categoryNames[m.kind]
-    if names = invalid
-        m.pendingPicker = "filter"
-        askForCategories()
-        return
+    names = []
+    if categoriesOffered()
+        names = m.categoryNames[m.kind]
+        if names = invalid
+            m.pendingPicker = "filter"
+            askForCategories()
+            return
+        end if
     end if
-    if names.count() = 0
+    if names.count() = 0 and hiddenTitles().count() = 0
         m.status.text = "This playlist has no groups."
         return
     end if
@@ -298,6 +319,7 @@ sub openFilter()
     if m.categoryPicker.visible and m.pickerMode = "filter" then at = m.categoryList.itemFocused
     hidden = msKeySet(hiddenGroups())
     items = [{label: "Show All Groups", id: ""}]
+    if hiddenTitles().count() > 0 then items.push({label: checked(msTrue(msMap(m.store.hiddenPill)[m.kind]), "Hidden"), id: "", hiddenRow: true})
     for each name in names
         items.push({label: checked(hidden[name] = invalid, name), id: name})
     end for
@@ -324,6 +346,17 @@ sub onPickerPicked()
         m.store = msStoreWrite({libSort: mapWith(m.store.libSort, m.kind, item.id)})
         if m.query = "" and m.listCard = invalid then showLibrary() else drawGrid(m.listCards)
     else if m.pickerMode = "filter"
+        if msTrue(item.hiddenRow)
+            on = not msTrue(msMap(m.store.hiddenPill)[m.kind])
+            m.store = msStoreWrite({hiddenPill: mapWith(m.store.hiddenPill, m.kind, on)})
+            if not on and hiddenShown()
+                m.hiddenView[m.kind] = false
+                drawGrid(currentGridSource())
+            end if
+            openFilter()
+            drawLibraryHeader()
+            return
+        end if
         if item.id = ""
             hidden = []
         else
@@ -389,5 +422,48 @@ sub onCardOption(item as object)
     else if item.id = "watchlist"
         toggleWatchlist(card)
         if m.sub = "foryou" then askForHome()
+    else if item.id = "hide"
+        m.store = msStoreWrite({hiddenTitles: mapWith(m.store.hiddenTitles, card.kind, msHiddenToggle(hiddenTitles(card.kind), card))})
+        if hiddenTitles().count() = 0 and hiddenShown() then m.hiddenView[m.kind] = false
+        if m.sub = "foryou" then drawRows() else drawGrid(currentGridSource())
+    else if item.id = "removeContinue"
+        runTask("mark", {op: "plexMark", mark: "removeContinue", ratingKey: card.ratingKey})
     end if
 end sub
+
+' ---- Hidden titles ----
+
+function hiddenTitles(kind = "" as string) as object
+    if kind = "" then kind = m.kind
+    return msArray(msMap(m.store.hiddenTitles)[kind])
+end function
+
+' Filter's Hidden row puts a Hidden pill among the groups while titles are hidden.
+function hiddenPillOn() as boolean
+    return msTrue(msMap(m.store.hiddenPill)[m.kind]) and hiddenTitles().count() > 0
+end function
+
+function hiddenShown() as boolean
+    if m.hiddenView = invalid then m.hiddenView = {}
+    return msTrue(m.hiddenView[m.kind]) and m.sub = "library"
+end function
+
+function hiddenCards() as object
+    out = []
+    for each entry in hiddenTitles()
+        values = {}
+        values.append(entry)
+        card = msCard(values)
+        card.badge = msBadge(card)
+        out.push(card)
+    end for
+    return out
+end function
+
+' What the grid lists when it is redrawn in place.
+function currentGridSource() as object
+    if m.query <> "" or m.listCard <> invalid then return msArray(m.listCards)
+    shelf = m.libraries[m.kind]
+    if shelf = invalid then return []
+    return shelf.all
+end function
