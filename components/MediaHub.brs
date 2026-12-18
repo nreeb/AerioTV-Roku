@@ -41,6 +41,8 @@ sub onActive()
     m.homeAge = {}
     m.libraries = {}
     m.shelfAge = {}
+    ' Download tags came from the last profile's requests; this one starts with none.
+    m.downloads = invalid
     m.quietHome = false
     m.newsClock.control = "start"
     m.saved = []
@@ -639,7 +641,7 @@ sub drawTitleActions()
     actions.push({label: label, id: "watchlist"})
     if card.kind = "series" and card.ratingKey <> "" and result.episodes.count() > 0 then actions.push({label: "Episodes on Plex", id: "episodes"})
     if card.kind = "series" and card.playlistId <> "" then actions.push({label: "Episodes in Playlist", id: "playlistEpisodes"})
-    if resuming then actions.push({label: "Start Over", id: "restart"})
+    if resuming then actions.push({label: "Start Over from Plex", id: "restart"})
     ' A line under the page rather than a row in the list: there is nothing to press.
     line = msStatusLine(card)
     if line <> "" then m.pageNote.text = line
