@@ -27,8 +27,9 @@
       <Rectangle width="1920" height="1080" color="0x081525FF" />
       <Label id="pageTitle" translation="[460,90]" width="1340" height="100" wrap="true" maxLines="2" font="font:LargeBoldSystemFont" color="0xE8F3FAFF" />
       <Poster id="pagePoster" translation="[120,210]" width="300" height="450" loadWidth="300" loadHeight="450" loadDisplayMode="scaleToFit" />
-      <Label id="pageMeta" translation="[460,200]" width="700" height="40" font="font:SmallSystemFont" color="0x1AC4D8FF" />
-      <Label id="pageText" translation="[460,250]" width="700" height="560" wrap="true" maxLines="16" font="font:SmallSystemFont" color="0xE8F3FAFF" />
+      <Label id="pageMeta" translation="[460,200]" width="700" height="40" font="font:SmallSystemFont" color="0x9EB5C9FF" />
+      <LayoutGroup id="pageBadges" translation="[460,252]" layoutDirection="horiz" itemSpacings="[12]" />
+      <Label id="pageText" translation="[460,310]" width="700" height="500" wrap="true" maxLines="14" font="font:SmallSystemFont" color="0xE8F3FAFF" />
       <AerioPillList id="actions" translation="[1250,210]" itemSize="[560,62]" numRows="10" itemSpacing="[0,8]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
       <Label id="pageNote" translation="[460,900]" width="1340" height="60" wrap="true" font="font:SmallSystemFont" color="0xFFB020FF" />
     </Group>

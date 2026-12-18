@@ -150,8 +150,46 @@ function msRequestLabel(card as object, seasons as object) as string
         return "Request Missing Seasons"
     end if
     if msText(card.ratingKey) <> "" then return ""
-    if status = 0 or status = 1 or status = 7 then return "Request"
+    ' With the playlist already playing it, the ask is to have it on Plex too.
+    if status = 0 or status = 1 or status = 7
+        if msText(card.playlistId) <> "" then return "Get on Plex"
+        return "Request"
+    end if
     return ""
+end function
+
+' A title page's badges: where it plays from, then how a request stands. The names match the posters.
+function msPageBadges(card as object) as object
+    badges = []
+    status = msNumber(card.status)
+    onPlex = status = 5 or status = 4 or msText(card.ratingKey) <> ""
+    if msText(card.playlistId) <> ""
+        if onPlex then badges.push("Plex + Playlist") else badges.push("In Playlist")
+    else if status = 4
+        badges.push("Partly on Plex")
+    else if onPlex
+        badges.push("On Plex")
+    else if msText(card.tmdbId) <> "" and (status = 0 or status = 1 or status = 7)
+        badges.push("Not on Plex yet")
+    end if
+    tag = msDownloadTag(card)
+    if tag <> ""
+        badges.push(tag)
+    else if status = 2 or status = 3
+        badges.push("Requested")
+    end if
+    return badges
+end function
+
+' "42 min left" or "1h 5m left" on a part-watched title, in seconds; "" when the length is unknown.
+function msTimeLeft(offset as dynamic, duration as dynamic) as string
+    position = msNumber(offset)
+    length = msNumber(duration)
+    if length <= 0 or position <= 0 or position >= length then return ""
+    minutes = int((length - position + 59) / 60)
+    if minutes < 1 then minutes = 1
+    if minutes >= 60 then return int(minutes / 60).toStr() + "h " + (minutes mod 60).toStr() + "m left"
+    return minutes.toStr() + " min left"
 end function
 
 function msStatusLine(card as object) as string
