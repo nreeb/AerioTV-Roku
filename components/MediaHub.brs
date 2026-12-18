@@ -212,23 +212,16 @@ end sub
 
 sub drawSubs()
     ' The holiday in season, one press away. While it is the pick its pill is lit and clears it,
-    ' so Search keeps its own name rather than offering a second way to clear the same thing.
+    ' and Library's own bar keeps Search from offering a second way to clear the same thing.
     season = seasonNow()
     seasonOn = msSeasonPicked(m.listCard, m.query, season)
-    search = "Search"
-    if m.query <> "" and not seasonOn then search = "Clear Search"
     items = [{id: "foryou", label: "For You", enabled: true}, {id: "library", label: "Library", enabled: true}, {id: "browse", label: "Browse", enabled: true}]
     if season <> invalid then items.push({id: "season", label: season.label, enabled: true})
-    items.push({id: "search", label: search, enabled: true})
-    if categoriesOffered() then items.push(categoryPill())
-    if msAsksForPlex()
-        items.push({id: "signin", label: "Sign In to Plex", enabled: true})
-        items.push({id: "notnow", label: "Not Now", enabled: true})
-    end if
     m.subs.items = items
     selected = m.sub
     if seasonOn then selected = "season"
     m.subs.selected = selected
+    layoutLibrary()
 end sub
 
 function seasonNow() as dynamic
@@ -396,6 +389,12 @@ sub drawRows()
     focused = m.rows.rowItemFocused
     content = CreateObject("roSGNode", "ContentNode")
     m.shownRows = []
+    offer = plexOfferRow()
+    if offer <> invalid
+        shown = [offer]
+        shown.append(rows)
+        rows = shown
+    end if
     for each row in rows
         parent = content.createChild("ContentNode")
         parent.title = row.title
@@ -411,7 +410,7 @@ sub drawRows()
         m.status.text = ""
         if hadFocus then m.rows.setFocus(true)
     else
-        m.status.text = "Nothing to show yet. Open Setup to connect Plex or a request server."
+        m.status.text = "Nothing to show yet. Connect Plex or a request server in AerioTV Settings."
     end if
     updateCredit()
     if m.wantContent = true and content.getChildCount() > 0 then focusContent()
@@ -498,6 +497,7 @@ sub focusContent()
         m.wantContent = false
         m.kinds.active = false
         m.subs.active = false
+        if m.libBar <> invalid then m.libBar.active = false
         node.setFocus(true)
     else
         m.wantContent = true
@@ -565,7 +565,13 @@ sub onSub()
 end sub
 
 sub onSubsExit()
-    if m.subs.exitRequested = "down" then focusContent() else m.kinds.active = true
+    if m.subs.exitRequested <> "down"
+        m.kinds.active = true
+    else if libraryBarShown()
+        activateLibraryBar()
+    else
+        focusContent()
+    end if
 end sub
 
 sub askText(title as string, value as string, callback as string)
@@ -610,6 +616,10 @@ sub onGridSelected()
 end sub
 
 sub openCard(card as object)
+    if card.kind = "action"
+        onPlexOffer(card)
+        return
+    end if
     if card.kind = "brand" or card.kind = "collection"
         m.listCard = card
         m.sub = "library"
@@ -838,6 +848,7 @@ sub closePage()
     end if
     m.view = "browse"
     m.page.visible = false
+    layoutLibrary()
     if m.sub = "foryou" and m.homeRows[m.kind] = invalid then showForYou() else focusContent()
     ' Art held back while a video played is asked for now.
     if m.sub = "browse" then askForArt()
@@ -987,15 +998,17 @@ function onKeyEvent(key as string, press as boolean) as boolean
             msDropUnfinishedSignIn()
             m.store = msStoreRead()
             if msConfigured() and m.top.config.open <> "settings" then showBrowse() else m.top.exitRequested = true
+        else if libraryBarShown() and m.libBar.active
+            activateSubs()
         else if not m.subs.active and not m.kinds.active
-            m.subs.active = true
+            activateSubs()
         else
             m.top.exitRequested = true
         end if
         return true
     end if
     if key = "up" and m.view = "browse" and (m.rows.hasFocus() or m.grid.hasFocus())
-        m.subs.active = true
+        if m.sub = "library" and libraryBarShown() then activateLibraryBar() else activateSubs()
         return true
     end if
     return false
