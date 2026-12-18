@@ -26,6 +26,14 @@ function msMap(value as dynamic) as object
     return {}
 end function
 
+' True only for a real boolean true. Synced values come from other apps, and comparing a string or
+' number with true would stop the channel with a type mismatch.
+function msTrue(value as dynamic) as boolean
+    kind = type(value)
+    if kind = "Boolean" or kind = "roBoolean" then return value
+    return false
+end function
+
 ' Seconds, the unit Video nodes use.
 function msSeconds(milliseconds as dynamic) as integer
     kind = type(milliseconds)
@@ -270,7 +278,7 @@ function msPlexItem(raw as dynamic) as dynamic
     if plexType <> "movie" and plexType <> "show" and plexType <> "episode" and plexType <> "season" then return invalid
     media = msMap(msArray(item.Media)[0])
     part = msMap(msArray(media.Part)[0])
-    out = {ratingKey: msText(item.ratingKey), plexType: plexType, title: msText(item.title), year: msNumber(item.year), tmdbId: msPlexTmdbId(item), overview: msText(item.summary), thumb: msText(item.thumb), viewOffset: msSeconds(item.viewOffset), viewCount: msNumber(item.viewCount), duration: msSeconds(item.duration), partKey: msText(part.key), direct: msPlexPlayable(media, part), season: msNumber(item.parentIndex), episode: msNumber(item.index), showKey: msText(item.grandparentRatingKey), showTitle: msText(item.grandparentTitle), showThumb: msText(item.grandparentThumb), rating: msRatingValue(item.audienceRating)}
+    out = {ratingKey: msText(item.ratingKey), plexType: plexType, title: msText(item.title), year: msNumber(item.year), tmdbId: msPlexTmdbId(item), overview: msText(item.summary), thumb: msText(item.thumb), viewOffset: msSeconds(item.viewOffset), viewCount: msNumber(item.viewCount), duration: msSeconds(item.duration), partKey: msText(part.key), direct: msPlexPlayable(media, part), season: msNumber(item.parentIndex), episode: msNumber(item.index), showKey: msText(item.grandparentRatingKey), showTitle: msText(item.grandparentTitle), showThumb: msText(item.grandparentThumb), rating: msRatingValue(item.audienceRating), airDate: msText(item.originallyAvailableAt)}
     if out.rating <= 0 then out.rating = msRatingValue(item.rating)
     out.intro = invalid
     for each marker in msArray(item.Marker)
@@ -296,6 +304,12 @@ end function
 function msPlexPoster(uri as string, token as string, thumb as string) as string
     if thumb = "" or uri = "" then return ""
     return uri + "/photo/:/transcode?width=240&height=360&minSize=1&url=" + msEncode(thumb) + "&X-Plex-Token=" + msEncode(token)
+end function
+
+' An episode's still, 16:9, for the title page's strip.
+function msPlexStill(uri as string, token as string, thumb as string) as string
+    if thumb = "" or uri = "" then return ""
+    return uri + "/photo/:/transcode?width=400&height=225&minSize=1&url=" + msEncode(thumb) + "&X-Plex-Token=" + msEncode(token)
 end function
 
 ' An episode stands for its show on a poster row.

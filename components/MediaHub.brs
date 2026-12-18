@@ -58,6 +58,7 @@ sub onActive()
     m.plexIndex = {}
     startXtreamIndex()
     m.page.visible = false
+    hideTitlePage()
     m.player.visible = false
     if config.open = "settings" or not msConfigured()
         showSettings()
@@ -190,8 +191,9 @@ sub onTaskResult(event as object)
     else if slot = "title"
         onTitle(result)
     else if slot = "request"
-        if result.ok then openTitle(m.card)
-        m.pageNote.text = result.message
+        onRequested(result)
+    else if slot = "mark"
+        onMarked(result)
     else if slot = "pin"
         onPin(result)
     else if slot = "servers"
@@ -211,6 +213,7 @@ end sub
 sub showBrowse()
     m.view = "browse"
     m.page.visible = false
+    hideTitlePage()
     permissions = m.top.config.permissions
     m.kinds.items = [{id: "movie", label: "Movies", enabled: permissions.movies}, {id: "series", label: "TV Shows", enabled: permissions.series}, {id: "guide", label: "Live TV", enabled: true}]
     m.kinds.callFunc("configureNavigation")
@@ -706,37 +709,9 @@ sub openCard(card as object)
     openTitle(card)
 end sub
 
-sub openTitle(card as object)
-    m.view = "title"
-    m.card = card
-    m.title = invalid
-    m.episodeMode = false
-    m.page.visible = true
-    m.pageTitle.text = card.title
-    m.pagePoster.uri = card.poster
-    drawMeta(card)
-    m.pageText.text = card.overview
-    m.pageNote.text = ""
-    setActions([{label: "Loading...", id: ""}])
-    m.actions.setFocus(true)
-    ' The task must not edit the card a list is still showing.
-    copy = {}
-    copy.append(card)
-    runTask("title", {op: "title", card: copy})
-end sub
-
-sub drawMeta(card as object)
-    meta = ""
-    if card.year > 0 then meta = card.year.toStr()
-    if card.kind = "series" then kind = "Series" else kind = "Movie"
-    if meta <> "" then meta = meta + "  ·  " + kind else meta = kind
-    m.pageMeta.text = meta
-    drawBadges(msPageBadges(card))
-end sub
-
 ' Pills in the poster colors: where it plays from, then how a request stands.
-sub drawBadges(badges as object)
-    row = m.top.findNode("pageBadges")
+sub drawBadges(badges as object, rowId = "pageBadges" as string)
+    row = m.top.findNode(rowId)
     while row.getChildCount() > 0
         row.removeChildIndex(0)
     end while
@@ -768,109 +743,8 @@ sub setActions(actions as object)
     m.actions.content = content
 end sub
 
-sub onTitle(result as object)
-    if m.view <> "title" then return
-    m.title = result
-    card = result.card
-    m.card = card
-    drawMeta(card)
-    m.pageText.text = card.overview
-    if m.pagePoster.uri = "" then m.pagePoster.uri = card.poster
-    drawTitleActions()
-end sub
-
-' Every place it can be watched from, then what can be asked for, in the order the other apps use.
-sub drawTitleActions()
-    result = m.title
-    card = result.card
-    actions = []
-    resuming = false
-    ' Every play button first, each named for where it plays from, the playlist's ahead of Plex's.
-    if card.playlistId <> "" then actions.push({label: "Play from Playlist", id: "playlist"})
-    if card.ratingKey <> ""
-        if card.kind = "movie" and result.movie <> invalid
-            if result.movie.viewOffset > 0
-                resuming = true
-                label = "Resume from Plex"
-                timeLeft = msTimeLeft(result.movie.viewOffset, result.movie.duration)
-                if timeLeft <> "" then label = label + "  ·  " + timeLeft
-                actions.push({label: label, id: "plex"})
-            else
-                actions.push({label: "Play from Plex", id: "plex"})
-            end if
-        else if card.kind = "series" and result.episodes.count() > 0
-            e = result.nextUp
-            actions.push({label: "Play S" + e.season.toStr() + " E" + e.episode.toStr() + " from Plex", id: "next"})
-        end if
-    end if
-    label = msRequestLabel(card, result.seasons)
-    if label <> "" and requestsOn() then actions.push({label: label, id: "request"})
-    label = "Watchlist"
-    if onWatchlist(card) then label = "On Watchlist"
-    actions.push({label: label, id: "watchlist"})
-    if card.kind = "series" and card.ratingKey <> "" and result.episodes.count() > 0 then actions.push({label: "Episodes on Plex", id: "episodes"})
-    if card.kind = "series" and card.playlistId <> "" then actions.push({label: "Episodes in Playlist", id: "playlistEpisodes"})
-    if resuming then actions.push({label: "Start Over from Plex", id: "restart"})
-    ' A line under the page rather than a row in the list: there is nothing to press.
-    line = msStatusLine(card)
-    if line <> "" then m.pageNote.text = line
-    if card.kind = "series" and requestsOn()
-        for each season in result.seasons
-            if season.requestable and msRequestLabel(card, result.seasons) <> "" then actions.push({label: "Request Season " + season.number.toStr(), id: "season", number: season.number})
-        end for
-    end if
-    for each entry in msArray(msMap(m.store.board).ready)
-        if entry.kind = card.kind and msSameTitle(entry, card) then actions.push({label: "Remove from Ready to Watch", id: "dismiss"})
-    end for
-    setActions(actions)
-    drawBadges(msPageBadges(card))
-    if m.page.visible and not m.player.visible then m.actions.setFocus(true)
-end sub
-
 sub onAction()
-    if m.view = "settings"
-        onSetting(m.actionList[m.actions.itemSelected].id)
-        return
-    end if
-    action = m.actionList[m.actions.itemSelected]
-    card = m.card
-    if action.id = "watchlist"
-        toggleWatchlist(card)
-    else if action.id = "dismiss"
-        dismissReady(card)
-        drawTitleActions()
-    else if action.id = "playlist" or action.id = "playlistEpisodes"
-        m.kept = {kind: m.kind, scope: m.top.config.scope, sub: m.sub, query: m.query, list: m.listCard}
-        m.top.playlistRequested = {kind: card.kind, id: card.playlistId, query: card.title, play: action.id = "playlist"}
-    else if action.id = "plex"
-        play(card.ratingKey, m.title.movie.viewOffset)
-    else if action.id = "restart"
-        play(card.ratingKey, 0)
-    else if action.id = "next"
-        play(m.title.nextUp.ratingKey, m.title.nextUp.viewOffset)
-    else if action.id = "episode"
-        play(action.ratingKey, action.start)
-    else if action.id = "episodes"
-        m.episodeMode = true
-        actions = []
-        for each e in m.title.episodes
-            label = "S" + e.season.toStr() + " E" + e.episode.toStr() + "  " + e.title
-            if e.viewCount > 0 then label = label + "  (Watched)"
-            actions.push({label: label, id: "episode", ratingKey: e.ratingKey, start: e.viewOffset})
-        end for
-        setActions(actions)
-    else if action.id = "request" or action.id = "season"
-        seasons = []
-        if action.id = "season"
-            seasons.push(action.number)
-        else if card.kind = "series"
-            for each season in m.title.seasons
-                if season.requestable then seasons.push(season.number)
-            end for
-        end if
-        m.pageNote.text = "Requesting..."
-        runTask("request", {op: "request", kind: card.kind, tmdbId: card.tmdbId, seasons: seasons})
-    end if
+    if m.view = "settings" then onSetting(m.actionList[m.actions.itemSelected].id)
 end sub
 
 ' The playlist's own To Watch entries carry a title and an id, nothing else.
@@ -896,10 +770,7 @@ sub toggleWatchlist(card as object)
     ' The Plex watchlist follows, when this profile is signed in to Plex.
     if m.store.plexToken <> "" then runTask("plexWatch", {op: "plexWatch", on: not removing, key: plexKey, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId})
     m.homeRows = {}
-    if m.view <> "title" then return
-    at = m.actions.itemFocused
-    drawTitleActions()
-    m.actions.jumpToItem = at
+    if m.view = "title" then drawTitleButtons()
 end sub
 
 function onWatchlist(card as object) as boolean
@@ -929,56 +800,13 @@ sub dismissReady(card as object)
     m.homeRows = {}
 end sub
 
-sub closePage()
-    if m.view = "title" and m.episodeMode = true
-        m.episodeMode = false
-        drawTitleActions()
-        return
-    end if
-    m.view = "browse"
-    m.page.visible = false
-    if m.sub = "foryou" and m.homeRows[m.kind] = invalid then showForYou() else focusContent()
-    ' Art held back while a video played is asked for now.
-    if m.sub = "browse" then askForArt()
-end sub
-
-' ---- Playback ----
-
-sub play(ratingKey as string, start as integer)
-    ' A For You refresh still running reads the whole Plex library, and Browse art reads TMDB;
-    ' both wait until playback ends.
-    for each slot in ["home", "art"]
-        task = m.tasks[slot]
-        if task <> invalid
-            task.unobserveField("result")
-            task.unobserveField("partial")
-            task.cancelRequested = true
-            m.tasks.delete(slot)
-            if slot = "home" then m.homeAge.delete(m.kind)
-        end if
-    end for
-    dismissReady(m.card)
-    m.player.visible = true
-    m.player.request = {ratingKey: ratingKey, start: start}
-    m.player.setFocus(true)
-    m.player.callFunc("focusPlayer")
-end sub
-
-sub onPlayerClosed()
-    m.player.visible = false
-    if m.card <> invalid and m.view = "title"
-        ' Watched state and resume position have moved.
-        m.homeRows = {}
-        openTitle(m.card)
-    end if
-end sub
-
 ' ---- Setup ----
 
 sub showSettings()
     m.view = "settings"
     m.pinClock.control = "stop"
     m.store = msStoreRead()
+    hideTitlePage()
     m.page.visible = true
     m.pagePoster.uri = ""
     m.pageTitle.text = "Media Server Integration"
@@ -1085,7 +913,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
             return true
         end if
         if m.view = "title"
-            closePage()
+            closeTitle()
         else if m.view = "settings"
             m.pinClock.control = "stop"
             msDropUnfinishedSignIn()
@@ -1103,6 +931,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
     if libraryKey(key) then return true
+    if titleKey(key) then return true
     if key = "up" and m.view = "browse" and (m.rows.hasFocus() or m.grid.hasFocus())
         m.subs.active = true
         return true

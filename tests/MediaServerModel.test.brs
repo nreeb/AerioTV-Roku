@@ -56,6 +56,7 @@ sub main()
     rulesTests()
     artTests()
     libraryTests()
+    titleTests()
     print "ALL TESTS PASSED"
 end sub
 
@@ -141,6 +142,10 @@ sub profilePlexTests()
     if not profilePlexIsNews(part, invalid) or profilePlexIsNews(part, 5) or not profilePlexIsNews(part, 4) then stop
     gone = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {removed: true, changedAt: 9}}}}})
     if profilePlexIsNews(gone, invalid) or not profilePlexIsNews(gone, 5) then stop
+    ' Odd types from another app read as not removed, never as a type mismatch.
+    odd = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {removed: "true", token: "t", changedAt: 3}}}}})
+    if odd = invalid or odd.removed then stop
+    if msTrue("true") or msTrue(1) or msTrue(invalid) or not msTrue(true) then stop
 end sub
 
 sub setupTests()
@@ -265,4 +270,54 @@ sub libraryTests()
     ' Ratings with one decimal, hidden at zero.
     if msRatingText(7.46) <> "7.5" or msRatingText(0) <> "" or msRatingText(invalid) <> "" then stop
     if msRatingValue("6.8") < 6.79 or msRatingValue(invalid) > 0.01 then stop
+end sub
+
+sub titleTests()
+    ' The meta line: year, runtime, first genre, then the rating.
+    if msTitleMeta(2021, 155, ["Science Fiction", "Drama"], 7.94) <> "2021 · 2h 35m · Science Fiction  ★ 7.9" then stop
+    if msTitleMeta(0, 45, [], 0) <> "45m" or msTitleMeta(1999, 0, [], 8) <> "1999  ★ 8.0" then stop
+    if msRuntimeText(120) <> "2h" or msRuntimeText(0) <> "" then stop
+    if msDateText("2021-10-22") <> "Oct 22, 2021" or msDateText("2021-03-03T00:00:00Z") <> "Mar 3, 2021" or msDateText("soon") <> "" then stop
+    ' Play labels.
+    if msPlayLabel("Plex", 0, 100, 0, 0) <> "Play from Plex" then stop
+    if msPlayLabel("Plex", 86 * 60 + 1, 128 * 60, 0, 0) <> "Resume from Plex · 42 min left" then stop
+    if msPlayLabel("Playlist", 0, 0, 1, 2) <> "Play S1 E2 from Playlist" then stop
+    ' The status card where Request was.
+    if msStatusCard(msCard({tmdbId: "1", status: 2})).title <> "Requested for Plex" then stop
+    card = msCard({tmdbId: "1", status: 3, downloading: true, percent: 40})
+    card.minutesLeft = 75
+    status = msStatusCard(card)
+    if status.title <> "Downloading to Plex" or status.note <> "40%, about 1h 15m left" or status.percent <> 40 then stop
+    if msStatusCard(msCard({tmdbId: "1", status: 5})).title <> "Ready on Plex" then stop
+    if msStatusCard(msCard({tmdbId: "1", status: 5, ratingKey: "9"})) <> invalid then stop
+    if msStatusCard(msCard({tmdbId: "1"})) <> invalid then stop
+    ' Details from the request server and Plex, merged, then the facts grid.
+    q = chr(34)
+    seerrJson = "{" + q + "backdropPath" + q + ":" + q + "/b.jpg" + q + "," + q + "runtime" + q + ":148," + q + "voteAverage" + q + ":8.3," + q + "releaseDate" + q + ":" + q + "2010-07-15" + q + "," + q + "genres" + q + ":[{" + q + "name" + q + ":" + q + "Action" + q + "}]," + q + "credits" + q + ":{" + q + "cast" + q + ":[{" + q + "name" + q + ":" + q + "Leo" + q + "," + q + "character" + q + ":" + q + "Cobb" + q + "," + q + "profilePath" + q + ":" + q + "/l.jpg" + q + "}]," + q + "crew" + q + ":[{" + q + "job" + q + ":" + q + "Director" + q + "," + q + "name" + q + ":" + q + "Chris" + q + "}]}," + q + "relatedVideos" + q + ":[{" + q + "type" + q + ":" + q + "Trailer" + q + "," + q + "site" + q + ":" + q + "YouTube" + q + "," + q + "key" + q + ":" + q + "abc" + q + "}]}"
+    details = msSeerrDetails(ParseJson(seerrJson))
+    if details.backdrop <> "https://image.tmdb.org/t/p/w1280/b.jpg" or details.minutes <> 148 or details.trailer <> "abc" then stop
+    if details.cast[0].photo <> "https://image.tmdb.org/t/p/w185/l.jpg" or details.directors[0] <> "Chris" then stop
+    plexJson = "{" + q + "art" + q + ":" + q + "/a" + q + "," + q + "duration" + q + ":3600000," + q + "Country" + q + ":[{" + q + "tag" + q + ":" + q + "USA" + q + "}]}"
+    plex = msPlexDetails(ParseJson(plexJson), {uri: "http://p", token: "t"})
+    if plex.minutes <> 60 or instr(1, plex.backdrop, "http://p/photo/") <> 1 then stop
+    merged = msMergeDetails(details, plex)
+    if merged.minutes <> 148 or merged.countries[0] <> "USA" then stop
+    facts = msFacts(merged, "movie")
+    labels = []
+    for each fact in facts
+        labels.push(fact.label)
+    end for
+    if labels.join(",") <> "Genre,Released,Runtime,Director,Cast,Country" then stop
+    if facts[1].value <> "Jul 15, 2010" or facts[2].value <> "2h 28m" then stop
+    show = msEmptyDetails()
+    show.seasons = 3
+    show.episodes = 24
+    if msFacts(show, "series")[0].value <> "3 seasons, 24 episodes" then stop
+    ' The next episode's air date, and the strip's lines.
+    if msNextAirText({season: 2, episode: 5, airDate: "2026-12-19"}, "2026-12-18T10:00:00Z") <> "Next episode (S2 E5) tomorrow" then stop
+    if msNextAirText({season: 2, episode: 5, airDate: "2027-01-03"}, "2026-12-18") <> "Next episode (S2 E5) on Jan 3, 2027" then stop
+    if msNextAirText({season: 2, episode: 5, airDate: "2026-12-01"}, "2026-12-18") <> "" or msNextAirText(invalid, "2026-12-18") <> "" then stop
+    if msEpisodeLine(42, "2021-03-03") <> "42m · Mar 3, 2021" or msEpisodeLine(0, "") <> "" then stop
+    seasons = msEpisodeSeasons([{season: 2}, {season: 1}, {season: 2}])
+    if seasons.count() <> 2 or seasons[0] <> 1 then stop
 end sub

@@ -30,6 +30,7 @@ sub runMediaRequest()
     if op = "request" then result = opRequestTitle(request)
     if op = "item" then result = opItem(request)
     if op = "plexWatch" then result = opPlexWatch(request)
+    if op = "plexMark" then result = opPlexMark(request)
     if op = "timeline" then result = opTimeline(request)
     if op = "browseArt" then result = opBrowseArt(request)
     result.op = op
@@ -285,11 +286,11 @@ function opAdoptAccount(request as object) as object
     ' Only the main profile's data carries the household setup.
     shared = msMap(msMap(msMap(msMap(record.data)["categories"])["mediaServers"])["data"])
     if shared["plex"] <> invalid or shared["perProfile"] <> invalid
-        msHouseholdWrite({separate: msMap(shared["perProfile"])["on"] = true, main: msOwnSection()})
+        msHouseholdWrite({separate: msTrue(msMap(shared["perProfile"])["on"]), main: msOwnSection()})
     end if
     ' What setup needs to say "Your home uses Plex on ..." and to find the request server.
     plex = msMap(shared["plex"])
-    if plex.count() > 0 and plex["removed"] <> true then msHouseholdWrite({serverName: msText(plex["serverName"]), seerrUrl: msText(msMap(shared["seerr"])["url"])})
+    if plex.count() > 0 and not msTrue(plex["removed"]) then msHouseholdWrite({serverName: msText(plex["serverName"]), seerrUrl: msText(msMap(shared["seerr"])["url"])})
     part = profilePlexAccount(record.data)
     if part = invalid then return {ok: false}
     ownAt = invalid
@@ -944,6 +945,9 @@ function opTitle(request as object) as object
     seasons = []
     episodes = []
     detail = invalid
+    details = msEmptyDetails()
+    plexDetails = msEmptyDetails()
+    related = []
     mediaType = "movie"
     if card.kind = "series" then mediaType = "tv"
     ' A media server title may arrive without its TMDB id.
@@ -964,6 +968,7 @@ function opTitle(request as object) as object
         if card.tmdbId <> ""
             response = seerr("GET", "/" + mediaType + "/" + card.tmdbId)
             detail = msSeerrCard(response.data, mediaType)
+            details = msSeerrDetails(response.data)
             if detail <> invalid
                 card.status = detail.status
                 card.downloading = detail.downloading
@@ -973,7 +978,9 @@ function opTitle(request as object) as object
                 if card.poster = "" then card.poster = detail.poster
                 if card.ratingKey = "" then card.ratingKey = detail.ratingKey
                 if card.kind = "series" then seasons = msSeerrSeasons(response.data)
+                card.minutesLeft = downloadMinutesLeft(response.data)
             end if
+            related = seerrCards("/" + mediaType + "/" + card.tmdbId + "/recommendations?page=1", card.kind)
         end if
     end if
     if card.ratingKey = "" and msHasPlex(m.store)
@@ -997,20 +1004,64 @@ function opTitle(request as object) as object
     movie = invalid
     nextUp = invalid
     if card.ratingKey <> "" and msHasPlex(m.store)
+        body = plexGet("/library/metadata/" + card.ratingKey + "?includeGuids=1")
+        plexDetails = msPlexDetails(msArray(msMap(msMap(body).MediaContainer).Metadata)[0], serverRef())
         if card.kind = "series"
             episodes = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "/allLeaves"))
             nextUp = msNextEpisode(episodes)
         else
-            found = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "?includeGuids=1"))
+            found = msPlexItems(body)
             if found.count() > 0 then movie = found[0] else card.ratingKey = ""
         end if
+        if related.count() = 0 and card.ratingKey <> "" then related = plexCards("/library/metadata/" + card.ratingKey + "/similar?count=20")
     end if
+    ' Episode stills, 16:9, for the strip.
+    for each e in episodes
+        e.still = ""
+        if e.thumb <> "" then e.still = msPlexStill(m.store.serverUri, m.store.serverToken, e.thumb)
+    end for
+    out = []
+    for each r in related
+        if out.count() < 20 and r.key <> card.key then out.push(r)
+    end for
+    related = out
     if card.playlistId = ""
         hit = playlistMatch(card)
         if hit <> invalid then card.playlistId = hit.playlistId
     end if
     card.badge = msBadge(card)
-    return {ok: true, card: card, seasons: seasons, episodes: episodes, nextUp: nextUp, movie: movie}
+    return {ok: true, card: card, seasons: seasons, episodes: episodes, nextUp: nextUp, movie: movie, details: msMergeDetails(details, plexDetails), related: related}
+end function
+
+' Minutes until the request server expects the download to finish, or 0.
+function downloadMinutesLeft(data as dynamic) as integer
+    files = msArray(msMap(msMap(data).mediaInfo).downloadStatus)
+    if files.count() = 0 then return 0
+    eta = msText(files[0].estimatedCompletionTime)
+    if eta = "" then return 0
+    finish = CreateObject("roDateTime")
+    finish.fromISO8601String(eta)
+    now = CreateObject("roDateTime")
+    remaining = finish.asSeconds() - now.asSeconds()
+    if remaining <= 0 then return 0
+    return (remaining + 59) \ 60
+end function
+
+' Marks a Plex title watched or not, or takes it off Continue Watching.
+function opPlexMark(request as object) as object
+    if not msHasPlex(m.store) then return {ok: false}
+    key = msEncode(msText(request.ratingKey))
+    path = "/:/scrobble?identifier=com.plexapp.plugins.library&key=" + key
+    method = "GET"
+    if request.mark = "unwatched" then path = "/:/unscrobble?identifier=com.plexapp.plugins.library&key=" + key
+    if request.mark = "removeContinue"
+        path = "/actions/removeFromContinueWatching?ratingKey=" + key
+        method = "PUT"
+    end if
+    response = msHttp(method, m.store.serverUri + path, plexHeaders(m.store.serverToken))
+    ok = response.status >= 200 and response.status <= 299
+    print "AerioTV media: plex "; request.mark; " "; response.status
+    return {ok: ok, mark: request.mark}
 end function
 
 function opRequestTitle(request as object) as object
