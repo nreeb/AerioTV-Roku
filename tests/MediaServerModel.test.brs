@@ -59,6 +59,7 @@ sub main()
     titleTests()
     forYouTests()
     searchTests()
+    settingsTests()
     print "ALL TESTS PASSED"
 end sub
 
@@ -371,4 +372,15 @@ sub searchTests()
     if cards.count() <> 2 or cards[0].title <> "Cast Away" then stop
     if msPersonCards(credits, "series", 20).count() <> 1 then stop
     if msBadgeColor("This season") <> "0xFFB020FF" then stop
+end sub
+
+sub settingsTests()
+    sections = [{id: "1", title: "Movies", kind: "movie"}, {id: "2", title: "Kids", kind: "movie"}]
+    on = msSectionsOn(sections, ["2"])
+    if on.count() <> 1 or on[0].id <> "1" or msSectionsOn(sections, []).count() <> 2 then stop
+    if msRouteLabel({local: true}) <> "Home network" or msRouteLabel({relay: true, local: false}) <> "Plex Relay" or msRouteLabel({}) <> "Away from home" then stop
+    if msSeerrState({seerrUrl: "", seerrCookie: ""}) <> "Not connected" or msSeerrState({seerrUrl: "http://s", seerrCookie: ""}) <> "Sign-in needed" or msSeerrState({seerrUrl: "http://s", seerrCookie: "c"}) <> "Connected" then stop
+    if msOnOff(true) <> "On" or msOnOff(false) <> "Off" then stop
+    ordered = msProbeOrder([{id: "o", owned: true, connections: [{uri: "http://o", local: true}]}], "")
+    if not ordered[0].local or ordered[0].relay then stop
 end sub

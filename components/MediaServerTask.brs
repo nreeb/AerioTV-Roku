@@ -14,7 +14,9 @@ sub runMediaRequest()
     if op = "adopt" then result = opAdoptAccount(request)
     if op = "pinCreate" then result = opPinCreate()
     if op = "pinCheck" then result = opPinCheck(request)
-    if op = "plexServers" then result = opPlexServers()
+    if op = "plexServers" then result = opPlexServers(msText(request.wanted), msTrue(request.only))
+    if op = "plexServerList" then result = opPlexServerList()
+    if op = "plexSections" then result = opPlexSections()
     if op = "seerrSignIn" then result = opSeerrSignIn(request)
     if op = "seerrFind" then result = opSeerrFind(request)
     if op = "home" then result = opHome(request)
@@ -214,15 +216,46 @@ function opPinCheck(request as object) as object
 end function
 
 ' Saves the first server that answers, preferring one the account owns. A named one wins.
-function opPlexServers(wanted = "" as string) as object
+function opPlexServers(wanted = "" as string, only = false as boolean) as object
     response = msHttp("GET", "https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", plexHeaders(m.store.plexToken))
     if response.status < 200 or response.status > 299 then return {ok: false, message: "Plex could not be reached."}
-    ordered = msProbeOrder(msPlexServers(response.data), wanted)
+    servers = msPlexServers(response.data)
+    ' A server picked in Setup is that server or none.
+    if only
+        picked = []
+        for each server in servers
+            if server.id = wanted then picked.push(server)
+        end for
+        servers = picked
+    end if
+    ordered = msProbeOrder(servers, wanted)
     picked = probeAll(ordered, 6000)
     if picked < 0 then return {ok: false, message: "No Plex server answered."}
     server = ordered[picked].server
-    m.store = msStoreWrite({serverId: server.id, serverName: server.name, serverUri: ordered[picked].uri, serverToken: server.token})
+    m.store = msStoreWrite({serverId: server.id, serverName: server.name, serverUri: ordered[picked].uri, serverToken: server.token, serverRoute: msRouteLabel(ordered[picked])})
+    print "AerioTV media: plex server "; server.name; " by "; msRouteLabel(ordered[picked])
     return {ok: true, name: server.name}
+end function
+
+' The account's servers for Change Server, without trying them.
+function opPlexServerList() as object
+    response = msHttp("GET", "https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", plexHeaders(m.store.plexToken))
+    if response.status < 200 or response.status > 299 then return {ok: false, message: "Plex could not be reached.", servers: []}
+    out = []
+    for each server in msPlexServers(response.data)
+        out.push({id: server.id, name: server.name, owned: server.owned})
+    end for
+    return {ok: true, servers: out}
+end function
+
+' Every movie and show library on the server, for Setup's toggles.
+function opPlexSections() as object
+    return {ok: true, sections: msPlexSections(plexGet("/library/sections"))}
+end function
+
+' The libraries this profile has left on.
+function plexSectionsOn() as object
+    return msSectionsOn(msPlexSections(plexGet("/library/sections")), msArray(m.store.disabledLibraries))
 end function
 
 ' Tries every address at once, so a shared server that never answers costs no extra time.
@@ -361,7 +394,7 @@ function opHome(request as object) as object
     rows = []
     plexType = "movie"
     if kind = "series" then plexType = "show"
-    sections = msPlexSections(plexGet("/library/sections"))
+    sections = plexSectionsOn()
     onDeck = []
     for each card in plexCards("/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=40&includeGuids=1")
         if card.kind = kind then onDeck.push(card)
@@ -556,7 +589,7 @@ function plexLibrary(plexType as string) as object
     number = "1"
     if plexType = "show" then number = "2"
     library = []
-    for each section in msPlexSections(plexGet("/library/sections"))
+    for each section in plexSectionsOn()
         if section.kind = plexType then library.append(msPlexItems(plexGet("/library/sections/" + section.id + "/all?type=" + number + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=5000", 30000)))
     end for
     return library
@@ -658,7 +691,7 @@ function opLibrary(request as object) as object
         sources = []
         ' A playlist category lists that category's titles only; the media server has none.
         if category = ""
-            for each section in msPlexSections(plexGet("/library/sections"))
+            for each section in plexSectionsOn()
                 if section.kind = plexType then sources.push({id: section.id, offset: 0, page: 1, done: false, buffer: []})
             end for
         end if
@@ -740,7 +773,7 @@ function opCollection(request as object) as object
     clock = CreateObject("roTimespan")
     clock.mark()
     mine = []
-    for each section in msPlexSections(plexGet("/library/sections"))
+    for each section in plexSectionsOn()
         if section.kind = "movie"
             for each word in collection.search
                 for each card in plexCards("/library/sections/" + section.id + "/all?type=1&title=" + msEncode(word) + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=40")
@@ -1016,7 +1049,7 @@ function opSearch(request as object) as object
         plexType = "show"
         number = "2"
     end if
-    for each section in msPlexSections(plexGet("/library/sections"))
+    for each section in plexSectionsOn()
         if section.kind = plexType then mine.append(plexCards("/library/sections/" + section.id + "/all?type=" + number + "&title=" + msEncode(query) + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=40"))
     end for
     playlist = playlistCards(kind, query)
@@ -1099,7 +1132,7 @@ function opTitle(request as object) as object
             plexType = "show"
             number = "2"
         end if
-        for each section in msPlexSections(plexGet("/library/sections"))
+        for each section in plexSectionsOn()
             if section.kind = plexType
                 items = msPlexItems(plexGet("/library/sections/" + section.id + "/all?type=" + number + "&title=" + msEncode(card.title) + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=20"))
                 hit = msMatch(items, card)
