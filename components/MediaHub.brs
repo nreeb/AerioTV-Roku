@@ -416,7 +416,9 @@ sub onSub()
         showSettings()
     else if choice = "search"
         if m.query <> ""
+            ' Clear Search also drops a picked collection, studio or network.
             m.query = ""
+            m.listCard = invalid
             m.sub = "library"
             drawSubs()
             showLibrary()
@@ -516,9 +518,37 @@ sub openTitle(card as object)
 end sub
 
 sub drawMeta(card as object)
-    meta = card.badge
-    if card.year > 0 then meta = card.year.toStr() + "   " + meta
+    meta = ""
+    if card.year > 0 then meta = card.year.toStr()
+    if card.kind = "series" then kind = "Series" else kind = "Movie"
+    if meta <> "" then meta = meta + "  ·  " + kind else meta = kind
     m.pageMeta.text = meta
+    drawBadges(msPageBadges(card))
+end sub
+
+' Pills in the poster colors: where it plays from, then how a request stands.
+sub drawBadges(badges as object)
+    row = m.top.findNode("pageBadges")
+    while row.getChildCount() > 0
+        row.removeChildIndex(0)
+    end while
+    for each text in badges
+        ink = msBadgeColor(text)
+        if left(text, 7) = "Not on " then ink = msBadgeColor("Request")
+        pill = row.createChild("Group")
+        label = CreateObject("roSGNode", "Label")
+        label.font = "font:SmallestBoldSystemFont"
+        label.text = text
+        label.color = ink
+        width = label.boundingRect().width + 32
+        fill = pill.createChild("Rectangle")
+        fill.width = width
+        fill.height = 40
+        ' The same hue, faint, behind ink at full strength.
+        fill.color = left(ink, 8) + "40"
+        label.translation = [16, 6]
+        pill.appendChild(label)
+    end for
 end sub
 
 sub setActions(actions as object)
@@ -541,45 +571,51 @@ sub onTitle(result as object)
     drawTitleActions()
 end sub
 
-' Every place it can be watched from, then what can be asked for.
+' Every place it can be watched from, then what can be asked for, in the order the other apps use.
 sub drawTitleActions()
     result = m.title
     card = result.card
     actions = []
-    ' Every play button first, the playlist's ahead of Plex's; episode lists after them.
+    resuming = false
+    ' Every play button first, each named for where it plays from, the playlist's ahead of Plex's.
     if card.playlistId <> "" then actions.push({label: "Play from Playlist", id: "playlist"})
     if card.ratingKey <> ""
         if card.kind = "movie" and result.movie <> invalid
             if result.movie.viewOffset > 0
-                actions.push({label: "Resume from Plex", id: "plex"})
-                actions.push({label: "Play from Beginning", id: "restart"})
+                resuming = true
+                label = "Resume from Plex"
+                timeLeft = msTimeLeft(result.movie.viewOffset, result.movie.duration)
+                if timeLeft <> "" then label = label + "  ·  " + timeLeft
+                actions.push({label: label, id: "plex"})
             else
                 actions.push({label: "Play from Plex", id: "plex"})
             end if
         else if card.kind = "series" and result.episodes.count() > 0
             e = result.nextUp
             actions.push({label: "Play S" + e.season.toStr() + " E" + e.episode.toStr() + " from Plex", id: "next"})
-            actions.push({label: "Episodes on Plex", id: "episodes"})
         end if
     end if
-    if card.kind = "series" and card.playlistId <> "" then actions.push({label: "Episodes in Playlist", id: "playlistEpisodes"})
     label = msRequestLabel(card, result.seasons)
     if label <> "" and msHasSeerr(m.store) then actions.push({label: label, id: "request"})
-    ' A line under the title rather than a row in the list: there is nothing to press.
+    label = "Add to Watchlist"
+    if msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 or msText(card.plexWatch) <> "" then label = "Remove from Watchlist"
+    actions.push({label: label, id: "watchlist"})
+    if card.kind = "series" and card.ratingKey <> "" and result.episodes.count() > 0 then actions.push({label: "Episodes on Plex", id: "episodes"})
+    if card.kind = "series" and card.playlistId <> "" then actions.push({label: "Episodes in Playlist", id: "playlistEpisodes"})
+    if resuming then actions.push({label: "Start Over", id: "restart"})
+    ' A line under the page rather than a row in the list: there is nothing to press.
     line = msStatusLine(card)
     if line <> "" then m.pageNote.text = line
     if card.kind = "series" and msHasSeerr(m.store)
         for each season in result.seasons
-            if season.requestable and label <> "" then actions.push({label: "Request Season " + season.number.toStr(), id: "season", number: season.number})
+            if season.requestable and msRequestLabel(card, result.seasons) <> "" then actions.push({label: "Request Season " + season.number.toStr(), id: "season", number: season.number})
         end for
     end if
-    label = "Add to Watchlist"
-    if msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 or msText(card.plexWatch) <> "" then label = "Remove from Watchlist"
-    actions.push({label: label, id: "watchlist"})
     for each entry in msArray(msMap(m.store.board).ready)
         if entry.kind = card.kind and msSameTitle(entry, card) then actions.push({label: "Remove from Ready to Watch", id: "dismiss"})
     end for
     setActions(actions)
+    drawBadges(msPageBadges(card))
     if m.page.visible and not m.player.visible then m.actions.setFocus(true)
 end sub
 
@@ -702,6 +738,7 @@ sub showSettings()
     m.pagePoster.uri = ""
     m.pageTitle.text = "Media Server Integration"
     m.pageMeta.text = ""
+    drawBadges([])
     m.pageNote.text = ""
     plex = "Plex: not connected"
     if m.store.plexToken <> ""

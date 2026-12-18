@@ -12,7 +12,17 @@ sub main()
     if msBadge(card) <> "In Playlist" then stop
     card.status = 5
     if msBadge(card) <> "Plex + Playlist" then stop
-    if msRequestLabel(msCard({title: "A", tmdbId: "5", playlistId: "9"}), []) <> "Request" then stop
+    if msRequestLabel(msCard({title: "A", tmdbId: "5", playlistId: "9"}), []) <> "Get on Plex" then stop
+    if msRequestLabel(msCard({title: "A", tmdbId: "5"}), []) <> "Request" then stop
+    badges = msPageBadges(msCard({title: "A", tmdbId: "5"}))
+    if badges.count() <> 1 or badges[0] <> "Not on Plex yet" then stop
+    badges = msPageBadges(msCard({title: "A", tmdbId: "5", playlistId: "9", status: 3, downloading: true, percent: 64}))
+    if badges.count() <> 2 or badges[0] <> "In Playlist" or badges[1] <> "Downloading 64%" then stop
+    badges = msPageBadges(msCard({title: "A", tmdbId: "5", ratingKey: "3", playlistId: "9"}))
+    if badges.count() <> 1 or badges[0] <> "Plex + Playlist" then stop
+    if msTimeLeft(86 * 60 + 1, 128 * 60) <> "42 min left" then stop
+    if msTimeLeft(600, 75 * 60) <> "1h 5m left" then stop
+    if msTimeLeft(0, 600) <> "" or msTimeLeft(10, 0) <> "" then stop
     if msRequestLabel(msCard({title: "A", tmdbId: "5", ratingKey: "3"}), []) <> "" then stop
     seasons = msSeerrSeasons({mediaInfo: {seasons: [{seasonNumber: 1, status: 5}]}, seasons: [{seasonNumber: 0}, {seasonNumber: 1}, {seasonNumber: 2}]})
     if seasons.count() <> 2 or not seasons[1].requestable or seasons[0].requestable then stop
