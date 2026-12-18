@@ -58,6 +58,7 @@ sub main()
     libraryTests()
     titleTests()
     forYouTests()
+    searchTests()
     print "ALL TESTS PASSED"
 end sub
 
@@ -355,4 +356,19 @@ sub forYouTests()
     kept = msWithoutHidden([msCard({title: "Up", year: 2009, playlistId: "4"}), msCard({title: "Heat", year: 1995})], hidden)
     if kept.count() <> 1 or kept[0].title <> "Heat" then stop
     if msHiddenToggle(hidden, msCard({title: "Up", year: 2009, tmdbId: "5"})).count() <> 0 then stop
+end sub
+
+sub searchTests()
+    if msBrandNamed(" pixar ", "movie").ratingKey <> "3" or msBrandNamed("Pixar", "series") <> invalid or msBrandNamed("Pix", "movie") <> invalid then stop
+    if msBrandNamed("Peacock", "series").kind <> "brand" then stop
+    q = chr(34)
+    body = ParseJson("{" + q + "results" + q + ":[{" + q + "mediaType" + q + ":" + q + "movie" + q + "," + q + "id" + q + ":1," + q + "title" + q + ":" + q + "Tom" + q + "},{" + q + "mediaType" + q + ":" + q + "person" + q + "," + q + "id" + q + ":31," + q + "name" + q + ":" + q + "Tom Hanks" + q + "}]}")
+    person = msSearchPerson(body, "tom hanks")
+    if person = invalid or person.id <> "31" or person.name <> "Tom Hanks" then stop
+    if msSearchPerson(body, "to") <> invalid or msSearchPerson(body, "meryl") <> invalid then stop
+    credits = ParseJson("{" + q + "cast" + q + ":[{" + q + "mediaType" + q + ":" + q + "movie" + q + "," + q + "id" + q + ":2," + q + "title" + q + ":" + q + "Big" + q + "," + q + "popularity" + q + ":5},{" + q + "mediaType" + q + ":" + q + "movie" + q + "," + q + "id" + q + ":3," + q + "title" + q + ":" + q + "Cast Away" + q + "," + q + "popularity" + q + ":9.5},{" + q + "mediaType" + q + ":" + q + "tv" + q + "," + q + "id" + q + ":4," + q + "name" + q + ":" + q + "Show" + q + "}]," + q + "crew" + q + ":[{" + q + "mediaType" + q + ":" + q + "movie" + q + "," + q + "id" + q + ":3," + q + "title" + q + ":" + q + "Cast Away" + q + "}]}")
+    cards = msPersonCards(credits, "movie", 20)
+    if cards.count() <> 2 or cards[0].title <> "Cast Away" then stop
+    if msPersonCards(credits, "series", 20).count() <> 1 then stop
+    if msBadgeColor("This season") <> "0xFFB020FF" then stop
 end sub
