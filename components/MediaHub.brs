@@ -613,6 +613,12 @@ sub onKind()
         m.top.exitRequested = true
         return
     end if
+    ' Another tab from the top row lands on For You, as opening the hub from Live TV does; the
+    ' view only stays while moving around inside one tab.
+    if choice <> m.kind
+        m.sub = "foryou"
+        m.listCard = invalid
+    end if
     m.kind = choice
     m.query = ""
     showBrowse()
