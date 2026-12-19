@@ -4,16 +4,102 @@
 function msText(value as dynamic) as string
     kind = type(value)
     if kind = "String" or kind = "roString" then return value
-    if kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger" then return value.toStr()
-    if kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" then return int(value).toStr()
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger" then return value.toStr()
+    ' Whole numbers past 32 bits, such as epoch milliseconds, keep every digit.
+    if kind = "LongInteger" or kind = "roLongInteger" then return msLongText(value)
+    if kind = "Float" or kind = "roFloat"
+        if value > -2147483648 and value < 2147483647 then return int(value).toStr()
+        return msLongText(msTime(value))
+    end if
+    if kind = "Double" or kind = "roDouble" then return msLongText(msTime(value))
     return ""
 end function
 
 function msNumber(value as dynamic) as integer
     kind = type(value)
-    if kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger" then return int(value)
+    ' An integer as it is: int() takes a Float, which keeps only 24 bits, so a time in seconds
+    ' such as 1766000001 would come back rounded.
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger" then return value
+    if kind = "Float" or kind = "roFloat" then return int(value)
+    ' A long number or a double that fits, through its digits; one that does not is a time, read
+    ' with msTime.
+    if kind = "LongInteger" or kind = "roLongInteger" then return msLongText(value).toInt()
+    if kind = "Double" or kind = "roDouble" then return msLongText(msTime(value)).toInt()
     if kind = "String" or kind = "roString" then return value.toInt()
     return 0
+end function
+
+' A time or other whole number that may not fit in 32 bits, such as the epoch milliseconds the
+' other apps sync, as a LongInteger: from a number, or the digits of a string. 0 when there is none.
+' msNumber is for small values only; int() wraps past 2^31.
+function msTime(value as dynamic) as dynamic
+    kind = type(value)
+    if kind = "LongInteger" or kind = "roLongInteger" then return value
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger" then return 0& + value
+    if kind = "String" or kind = "roString" then return msTimeFromText(value)
+    if kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" then return msTimeFromReal(value)
+    return 0&
+end function
+
+function msTimeFromText(raw as string) as dynamic
+    text = raw.trim()
+    if CreateObject("roRegex", "[eE]", "").isMatch(text) then return msTimeFromReal(val(text))
+    negative = left(text, 1) = "-"
+    if negative then text = mid(text, 2)
+    out = 0&
+    for i = 1 to len(text)
+        digit = asc(mid(text, i, 1)) - 48
+        if digit < 0 or digit > 9 then exit for
+        out = out * 10 + digit
+    end for
+    if negative then return 0& - out
+    return out
+end function
+
+' A real number's whole part as a LongInteger, built from powers of two so no 32-bit int() is used.
+function msTimeFromReal(value as dynamic) as dynamic
+    negative = value < 0
+    rest = value
+    if negative then rest = 0 - value
+    powers = []
+    unit = 1&
+    while unit <= rest and powers.count() < 62
+        powers.push(unit)
+        unit = unit * 2
+    end while
+    out = 0&
+    for i = powers.count() - 1 to 0 step -1
+        if rest >= powers[i]
+            rest = rest - powers[i]
+            out = out + powers[i]
+        end if
+    end for
+    if negative then return 0& - out
+    return out
+end function
+
+' A LongInteger's digits, without the ifLongInt toStr some test interpreters lack.
+function msLongText(value as dynamic) as string
+    digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    n = msTime(value)
+    if n = 0 then return "0"
+    sign = ""
+    if n < 0
+        sign = "-"
+        n = 0& - n
+    end if
+    text = ""
+    while n > 0
+        d = n mod 10
+        for k = 0 to 9
+            if d = k
+                text = digits[k] + text
+                exit for
+            end if
+        end for
+        n = n \ 10
+    end while
+    return sign + text
 end function
 
 function msArray(value as dynamic) as object
@@ -32,6 +118,19 @@ function msTrue(value as dynamic) as boolean
     kind = type(value)
     if kind = "Boolean" or kind = "roBoolean" then return value
     return false
+end function
+
+' A synced on/off flag: a boolean, or the text "true" or "false" another app may send. Invalid
+' when it is neither, so a caller can tell "not set" from off. Never compares across types.
+function msFlag(value as dynamic) as dynamic
+    kind = type(value)
+    if kind = "Boolean" or kind = "roBoolean" then return value
+    if kind = "String" or kind = "roString"
+        text = lcase(value.trim())
+        if text = "true" then return true
+        if text = "false" then return false
+    end if
+    return invalid
 end function
 
 ' Seconds, the unit Video nodes use.
@@ -390,15 +489,16 @@ end function
 
 ' ---- Request server ----
 
+' File sizes are bytes, often past 2 GB, so they add up as long numbers.
 function msSeerrPercent(media as object) as integer
-    size = 0.0
-    remaining = 0.0
+    size = 0&
+    remaining = 0&
     for each file in msArray(media.downloadStatus)
-        size += msNumber(file.size) / 1.0
-        remaining += msNumber(file.sizeLeft) / 1.0
+        size = size + msTime(file.size)
+        remaining = remaining + msTime(file.sizeLeft)
     end for
     if size <= 0 then return -1
-    return int(100 * (size - remaining) / size)
+    return msNumber(((size - remaining) * 100) \ size)
 end function
 
 function msSeerrCard(raw as dynamic, forced = "" as string) as dynamic
