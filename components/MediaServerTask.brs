@@ -44,44 +44,6 @@ end sub
 
 ' ---- HTTP ----
 
-function msHttp(method as string, url as string, headers as object, body = "" as string, timeoutMs = 12000 as integer) as object
-    failed = {status: 0, data: invalid, headers: [], body: ""}
-    if m.top.cancelRequested then return failed
-    port = CreateObject("roMessagePort")
-    transfer = CreateObject("roUrlTransfer")
-    transfer.setMessagePort(port)
-    transfer.setUrl(url)
-    if lcase(left(url, 8)) = "https://"
-        transfer.setCertificatesFile("common:/certs/ca-bundle.crt")
-        transfer.initClientCertificates()
-    end if
-    transfer.setHeaders(headers)
-    transfer.retainBodyOnError(true)
-    transfer.enableEncodings(true)
-    started = false
-    if method = "POST" or method = "PUT"
-        transfer.setRequest(method)
-        started = transfer.asyncPostFromString(body)
-    else
-        started = transfer.asyncGetToString()
-    end if
-    if not started then return failed
-    clock = CreateObject("roTimespan")
-    clock.mark()
-    while clock.totalMilliseconds() < timeoutMs and not m.top.cancelRequested
-        event = wait(200, port)
-        if type(event) = "roUrlEvent" and event.getInt() = 1
-            text = event.getString()
-            data = invalid
-            first = left(text.trim(), 1)
-            if first = "{" or first = "[" then data = ParseJson(text)
-            return {status: event.getResponseCode(), data: data, headers: event.getResponseHeadersArray(), body: text}
-        end if
-    end while
-    transfer.asyncCancel()
-    return failed
-end function
-
 function plexHeaders(token as string) as object
     headers = {"Accept": "application/json", "X-Plex-Client-Identifier": m.store.clientId, "X-Plex-Product": "AerioTV", "X-Plex-Platform": "Roku"}
     if token <> "" then headers["X-Plex-Token"] = token
@@ -263,55 +225,6 @@ function plexSectionsOn() as object
     return msSectionsOn(msPlexSections(plexGet("/library/sections")), msArray(m.store.disabledLibraries))
 end function
 
-' Tries every address at once, so a shared server that never answers costs no extra time.
-' Returns the most preferred address that answered, or -1.
-function probeAll(ordered as object, timeoutMs as integer) as integer
-    port = CreateObject("roMessagePort")
-    states = []
-    transfers = {}
-    for i = 0 to ordered.count() - 1
-        transfer = CreateObject("roUrlTransfer")
-        transfer.setMessagePort(port)
-        transfer.setUrl(ordered[i].uri + "/")
-        if lcase(left(ordered[i].uri, 8)) = "https://"
-            transfer.setCertificatesFile("common:/certs/ca-bundle.crt")
-            transfer.initClientCertificates()
-        end if
-        transfer.setHeaders(plexHeaders(ordered[i].server.token))
-        if transfer.asyncGetToString()
-            states.push("pending")
-            transfers[transfer.getIdentity().toStr()] = {index: i, transfer: transfer}
-        else
-            states.push("failed")
-        end if
-    end for
-    clock = CreateObject("roTimespan")
-    clock.mark()
-    winner = msProbeWinner(states)
-    while winner = -1 and clock.totalMilliseconds() < timeoutMs and not m.top.cancelRequested
-        event = wait(200, port)
-        if type(event) = "roUrlEvent" and event.getInt() = 1
-            entry = transfers[event.getSourceIdentity().toStr()]
-            if entry <> invalid
-                code = event.getResponseCode()
-                if code >= 200 and code <= 299 then states[entry.index] = "ok" else states[entry.index] = "failed"
-            end if
-        end if
-        winner = msProbeWinner(states)
-    end while
-    ' At the time limit, any address that answered beats waiting on a better one.
-    if winner < 0
-        winner = -1
-        for i = 0 to states.count() - 1
-            if winner < 0 and states[i] = "ok" then winner = i
-        end for
-    end if
-    for each id in transfers
-        transfers[id].transfer.asyncCancel()
-    end for
-    return winner
-end function
-
 ' Reads this profile's own Dispatcharr data and takes the Plex account another device left there.
 function opAdoptAccount(request as object) as object
     headers = dispatcharrRequestHeaders(request.apiKey, request.authMode, request.userAgent)
@@ -323,16 +236,17 @@ function opAdoptAccount(request as object) as object
     if record.status <> 200 then return {ok: false}
     ' Only the main profile's data carries the household setup.
     shared = msMap(msMap(msMap(msMap(record.data)["categories"])["mediaServers"])["data"])
+    setup = msSyncedSetup(shared)
     if shared["plex"] <> invalid or shared["perProfile"] <> invalid
-        msHouseholdWrite({separate: msTrue(msMap(shared["perProfile"])["on"]), main: msOwnSection()})
+        msHouseholdWrite({separate: msTrue(setup.perProfile), main: msOwnSection()})
     end if
     ' What setup needs to say "Your home uses Plex on ..." and to find the request server.
-    plex = msMap(shared["plex"])
-    if plex.count() > 0 and not msTrue(plex["removed"]) then msHouseholdWrite({serverName: msText(plex["serverName"]), seerrUrl: msText(msMap(shared["seerr"])["url"])})
+    if setup.plexServerId <> invalid then msHouseholdWrite({serverName: setup.plexServerName, seerrUrl: msText(setup.seerrUrl)})
     part = profilePlexAccount(record.data)
     if part = invalid then return {ok: false}
+    ' Epoch milliseconds: read long, so the comparison cannot wrap at 32 bits.
     ownAt = invalid
-    if msStoreSection() = msOwnSection() then ownAt = msNumber(m.store.accountAt)
+    if msStoreSection() = msOwnSection() then ownAt = msTime(m.store.accountAt)
     if not profilePlexIsNews(part, ownAt) then return {ok: false}
     if part.removed
         msStoreDropOwnAccount()

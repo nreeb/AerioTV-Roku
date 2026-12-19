@@ -4,14 +4,8 @@
 ' Which profile is in use; "" for none.
 sub msStoreOwner(identity as string)
     owner = ""
-    if identity <> ""
-        bytes = CreateObject("roByteArray")
-        bytes.fromAsciiString(identity)
-        digest = CreateObject("roEVPDigest")
-        digest.setup("md5")
-        owner = digest.process(bytes)
-    end if
-    registry = CreateObject("roRegistrySection", "AerioTVMedia")
+    if identity <> "" then owner = msOwnerKey(identity)
+    registry = msRegistrySection("AerioTVMedia")
     registry.write("owner", owner)
     registry.flush()
     msDropUnfinishedSignIn()
@@ -19,7 +13,7 @@ end sub
 
 ' What this Roku knows about the household as a whole, whoever is signed in.
 function msHousehold() as object
-    registry = CreateObject("roRegistrySection", "AerioTVMedia")
+    registry = msRegistrySection("AerioTVMedia")
     data = invalid
     if registry.exists("household") then data = ParseJson(registry.read("household"))
     if type(data) <> "roAssociativeArray" then data = {}
@@ -30,7 +24,7 @@ end function
 sub msHouseholdWrite(changes as object)
     data = msHousehold()
     data.append(changes)
-    registry = CreateObject("roRegistrySection", "AerioTVMedia")
+    registry = msRegistrySection("AerioTVMedia")
     registry.write("household", FormatJson(data))
     registry.flush()
 end sub
@@ -67,7 +61,7 @@ end sub
 
 ' The active profile's own section name, whether or not it exists yet.
 function msOwnSection() as string
-    registry = CreateObject("roRegistrySection", "AerioTVMedia")
+    registry = msRegistrySection("AerioTVMedia")
     if not registry.exists("owner") then return ""
     owner = registry.read("owner")
     if owner = "" then return ""
@@ -76,12 +70,12 @@ end function
 
 function msStoreSection() as string
     own = msOwnSection()
-    if own <> "" and CreateObject("roRegistrySection", own).exists("state") then return own
+    if own <> "" and msRegistrySection(own).exists("state") then return own
     return "AerioTVMedia"
 end function
 
 function msStoreRead() as object
-    registry = CreateObject("roRegistrySection", msStoreSection())
+    registry = msRegistrySection(msStoreSection())
     data = invalid
     if registry.exists("state") then data = ParseJson(registry.read("state"))
     if type(data) <> "roAssociativeArray" then data = {}
@@ -101,7 +95,7 @@ function msStoreWrite(changes as object) as object
     for each name in changes
         data[name] = changes[name]
     end for
-    registry = CreateObject("roRegistrySection", msStoreSection())
+    registry = msRegistrySection(msStoreSection())
     registry.write("state", FormatJson(data))
     registry.flush()
     return data
@@ -114,7 +108,7 @@ function msStoreOwnAccount(changes as object) as object
     shared = msStoreRead()
     data = {clientId: shared.clientId, notify: shared.notify}
     data.append(changes)
-    registry = CreateObject("roRegistrySection", own)
+    registry = msRegistrySection(own)
     registry.write("state", FormatJson(data))
     registry.flush()
     return msStoreRead()
@@ -124,7 +118,7 @@ end function
 sub msStoreDropOwnAccount()
     own = msOwnSection()
     if own = "" then return
-    registry = CreateObject("roRegistrySection", own)
+    registry = msRegistrySection(own)
     registry.delete("state")
     registry.flush()
 end sub
@@ -155,10 +149,10 @@ end sub
 ' profile's own sign-in is dropped, so all of them use it.
 sub msApplyToAllProfiles()
     data = msStoreRead()
-    shared = CreateObject("roRegistrySection", "AerioTVMedia")
+    shared = msRegistrySection("AerioTVMedia")
     shared.write("state", FormatJson(data))
     shared.flush()
-    registry = CreateObject("roRegistry")
+    registry = msRegistryRoot()
     for each name in registry.getSectionList()
         if left(name, 13) = "AerioTVMedia."
             registry.delete(name)

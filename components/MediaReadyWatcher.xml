@@ -9,6 +9,7 @@
   <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
   <script type="text/brightscript" uri="MediaReadyWatcher.brs" />
   <children>
     <Group id="banner" translation="[560,30]" visible="false">
