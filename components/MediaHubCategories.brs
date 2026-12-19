@@ -40,6 +40,13 @@ sub initLibraryHeader()
     m.categoryNames = {}
     m.plexIndex = {}
     m.rail = m.top.findNode("rail")
+    ' Small letters, the focused one bold, in the shared pill list.
+    for each style in [{field: "font", uri: "font:SystemFontFile"}, {field: "focusedFont", uri: "font:BoldSystemFontFile"}]
+        railFont = CreateObject("roSGNode", "Font")
+        railFont.uri = style.uri
+        railFont.size = 20
+        m.rail[style.field] = railFont
+    end for
     content = CreateObject("roSGNode", "ContentNode")
     for each letter in msRailLetters()
         content.createChild("ContentNode").title = letter

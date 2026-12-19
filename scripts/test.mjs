@@ -328,6 +328,8 @@ for (const name of requested.length ? requested : suites) {
   // Screens that switch profiles call into the media server file, which most suites do not load.
   if (args.some((file) => /(AerioScene|ConnectionNavigation|ProfileSwitchNavigation)\.brs$/.test(file) && file.startsWith('components/'))
       && !args.includes('components/MediaServerNavigation.brs')) args.push('tests/support/AdoptProfileSignIn.brs');
+  // Playback reports playlist progress to Plex through the media server file.
+  if (args.includes('components/MediaNavigation.brs') && !args.includes('components/MediaServerNavigation.brs')) args.push('tests/support/PlaylistPlexProgress.brs');
   if (args.includes('components/PhoneSetupOnboardingNavigation.brs') && !args.includes('components/MediaServerSetupNavigation.brs')) args.push('tests/support/OfferMediaServerSetup.brs');
   const result = spawnSync(process.execPath, args, { encoding: 'utf8' });
   process.stdout.write(result.stdout ?? '');
