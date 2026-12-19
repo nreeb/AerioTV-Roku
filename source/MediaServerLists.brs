@@ -98,6 +98,28 @@ function msWatchToggle(list as object, card as object) as object
     return out
 end function
 
+' ---- Marks that stay on this Roku ----
+
+' True for a watchlist or hidden-title entry (or a card) the playlist does not have: a title only the
+' Plex or request server knows. Such a mark never goes into Dispatcharr Sync rows, since an app
+' without the media server feature would show it as a blank tile, and a list applied from another
+' device never removes it. The key cannot tell: a server title's "movie:<TMDB id>" reads like a
+' playlist key, so the playlist id decides. Anything unreadable stays here too.
+function msIsServerMark(entry as dynamic) as boolean
+    if type(entry) <> "roAssociativeArray" then return true
+    return msText(entry.playlistId) = ""
+end function
+
+' The one checkpoint for any sync writer: the marks it may share, server-only ones left out.
+function msShareableMarks(list as dynamic) as object
+    out = []
+    if type(list) <> "roArray" then return out
+    for each entry in list
+        if not msIsServerMark(entry) then out.push(entry)
+    end for
+    return out
+end function
+
 ' ---- Plex watchlist ----
 
 ' Every title the Plex catalog answered with, wherever the answer nests it: a Metadata list, or
