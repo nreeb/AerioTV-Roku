@@ -183,7 +183,7 @@ function playlistCardsFrom(kind as string, data as dynamic) as object
         if tmdbId.toInt() <= 0 then tmdbId = ""
         name = msText(raw.name)
         if msText(raw.id) <> "" and name <> ""
-            card = msCard({kind: kind, title: name, year: msNumber(raw.year), tmdbId: tmdbId, playlistId: msText(raw.id), overview: msText(raw.description), key: "playlist:" + msText(raw.id), rating: msRatingValue(raw.rating)})
+            card = msCard({kind: kind, title: name, year: msPlaylistYear(raw.year, name), tmdbId: tmdbId, playlistId: msText(raw.id), overview: msText(raw.description), key: "playlist:" + msText(raw.id), rating: msRatingValue(raw.rating)})
             logo = msMap(raw.logo)
             if msText(logo.id) <> "" then card.poster = m.base + "/api/vod/vodlogos/" + msText(logo.id) + "/cache/"
             card.badge = "In Playlist"

@@ -53,6 +53,15 @@ function msCleanTitle(raw as string) as string
     return text
 end function
 
+' A playlist title's year: its own, else the "(2026)" in its name, so it pairs with the Plex copy
+' by name and year when the playlist has no TMDB id for it.
+function msPlaylistYear(year as dynamic, name as string) as integer
+    if msNumber(year) > 0 then return msNumber(year)
+    found = CreateObject("roRegex", "\(((19|20)[0-9]{2})\)", "").match(name)
+    if found.count() > 1 then return found[1].toInt()
+    return 0
+end function
+
 ' The same title: by TMDB id when both have one, else by name when the years do not differ.
 function msSameTitle(left as object, right as object) as boolean
     if msText(left.tmdbId) <> "" and msText(right.tmdbId) <> ""
