@@ -304,20 +304,16 @@ sub noteDownloads(rows as object)
     end for
 end sub
 
-function cardNode(parent as object, card as object, narrowed = true as boolean) as object
+function cardNode(parent as object, card as object) as object
     node = parent.createChild("ContentNode")
     headers = {}
     if card.playlistId <> "" then headers = dispatcharrRequestHeaders(msText(m.top.config.apiKey), msText(m.global.authHeaderMode), msText(m.global.httpUserAgent))
     shown = card
     tag = invalid
     if m.downloads <> invalid then tag = m.downloads[msDownloadKey(card)]
-    badge = card.badge
+    ' Every poster names its source or request, on every screen; a download on its way comes first.
+    badge = msLibraryBadge(card)
     if tag <> invalid then badge = tag
-    if not narrowed
-        ' A plain library grid names no source, only a download on its way.
-        badge = msLibraryBadge(card, false)
-        if tag <> invalid then badge = tag
-    end if
     if badge <> card.badge
         shown = {}
         shown.append(card)
@@ -559,12 +555,11 @@ end sub
 
 sub drawGrid(cards as object)
     focused = m.grid.itemFocused
-    narrowed = libraryNarrowed()
     if hiddenShown() then cards = hiddenCards() else cards = msWithoutHidden(msArray(cards), hiddenTitles())
     shown = msSortCards(msArray(cards), sortNow())
     content = CreateObject("roSGNode", "ContentNode")
     for each card in shown
-        cardNode(content, card, narrowed)
+        cardNode(content, card)
     end for
     m.shownGrid = shown
     hadFocus = m.grid.hasFocus()

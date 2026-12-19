@@ -293,9 +293,10 @@ sub libraryTests()
     if msLibraryCount(1234, true) <> "1,234+" or msLibraryCount(12, false) <> "12" or msLibraryCount(2005, false) <> "2,005" then stop
     if msLibraryEmpty("series", "", "") <> "No TV Shows" or msLibraryEmpty("movie", "x", "") <> "No results" or msLibraryEmpty("movie", "Christmas", "Christmas") <> "No Christmas titles found" then stop
     ' Badges only while narrowed, except a download.
-    if msLibraryBadge({badge: "In Playlist", status: 0}, false) <> "" then stop
-    if msLibraryBadge({badge: "In Playlist", status: 0}, true) <> "In Playlist" then stop
-    if msLibraryBadge({badge: "x", status: 3, downloading: true, percent: 40}, false) <> "Downloading 40%" then stop
+    ' Every poster keeps its badge, plain grid or narrowed.
+    if msLibraryBadge({badge: "In Playlist", status: 0}) <> "In Playlist" then stop
+    if msLibraryBadge({badge: "On Plex", status: 0}) <> "On Plex" then stop
+    if msLibraryBadge({badge: "x", status: 3, downloading: true, percent: 40}) <> "Downloading 40%" then stop
     ' Browse by: collections first with the season tagged, then studios.
     items = msBrowseByItems("movie", 12, true)
     if items[0].label <> "Christmas · this season" or items[0].card.kind <> "collection" then stop
@@ -403,7 +404,9 @@ sub forYouTests()
     if msPosterBadge("Downloading 40%").fill <> "0x8B5CF6FF" or msPosterBadge("Plex + Playlist").fill <> "0x22A861FF" then stop
     if msPosterBadge("Searching").fill <> "0x202733E6" or msPosterBadge("Ready").fill <> "0x22A861FF" then stop
     if msDetailBadge("Not on Plex yet").ink <> "0x8CC4FFFF" or msDetailBadge("On Plex").fill <> "0x22A86133" then stop
-    if msShelfCards("Continue Watching", [msCard({badge: "On Plex", rating: 7.0})])[0].badge <> "" then stop
+    continuing = msShelfCards("Continue Watching", [msCard({badge: "On Plex", rating: 7.0})])[0]
+    if continuing.badge <> "On Plex" or continuing.rating <> 0 then stop
+    if msShelfCards("Ready to Watch", [msCard({badge: "On Plex", rating: 7.0})])[0].badge <> "On Plex" then stop
     if msShelfCards("New in Your Library", [msCard({badge: "New", rating: 7.0})])[0].rating <> 0 then stop
     if msShelfCards("Trending Movies", [msCard({badge: "Request", rating: 7.0})])[0].badge <> "Request" then stop
     ' Turns, no repeats, a limit.
