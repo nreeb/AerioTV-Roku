@@ -34,8 +34,10 @@ function msPendingAdd(list as dynamic, report as object) as object
 end function
 
 ' Plex saw the title after the report was made, or the report is over thirty days old.
+' The report time is read as a long number, so a time in milliseconds or past 32 bits cannot wrap.
 function msPendingStale(report as object, seenSec as integer, nowSec as integer) as boolean
-    return seenSec > msNumber(report.at) or nowSec - msNumber(report.at) > 30 * 86400
+    at = msTime(report.at)
+    return seenSec > at or nowSec - at > 30 * 86400
 end function
 
 ' When this Roku last played each playlist title, so Plex's position counts only when it is newer.

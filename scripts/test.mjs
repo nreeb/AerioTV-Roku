@@ -1,4 +1,47 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// The media server (Plex and request server) suites: each loads only what it tests, the shared
+// checks, and fakes for the device-only seams (registry, network, files, nodes).
+const mediaModel = ['source/MediaServerModel.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
+const mediaSupport = ['source/DispatcharrModel.brs', 'tests/support/MediaServerTestSupport.brs', 'tests/support/MediaServerFakeRegistry.brs'];
+const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaXtreamIndex.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
+const mediaNavigation = ['source/TaskSupport.brs', 'components/VodDeepLinkNavigation.brs', 'components/MediaServerNavigation.brs', 'components/MediaServerSetupNavigation.brs', 'tests/support/MediaServerFakeNodes.brs'];
+const mediaSuites = {
+  MediaServerPrimitives: [],
+  MediaServerParsers: [],
+  MediaServerSharedCases: [],
+  MediaServerStore: [],
+  MediaServerWatch: [],
+  MediaServerCatalog: [],
+  MediaServerTask: mediaTask,
+  MediaServerTaskBrowse: mediaTask,
+  MediaServerNavigation: mediaNavigation,
+  MediaServerSetupNavigation: mediaNavigation,
+};
+
+// tests/fixtures/media-server/*.json as one BrightScript function, so the JSON stays the only source:
+// msFixtureText("sync-cases") returns that file's JSON text.
+let mediaFixtureFile;
+function mediaFixtures() {
+  if (mediaFixtureFile) return mediaFixtureFile;
+  const folder = 'tests/fixtures/media-server';
+  const lines = ['function msFixtureText(name as string) as string'];
+  for (const file of readdirSync(folder).filter((name) => name.endsWith('.json')).sort()) {
+    const text = JSON.stringify(JSON.parse(readFileSync(join(folder, file), 'utf8')));
+    lines.push(`    if name = "${file.slice(0, -5)}" then return "${text.replaceAll('"', '""')}"`);
+  }
+  lines.push('    print "Unknown fixture: "; name', '    stop', '    return ""', 'end function', '');
+  mediaFixtureFile = join(mkdtempSync(join(tmpdir(), 'aeriotv-media-')), 'MediaServerFixtures.brs');
+  writeFileSync(mediaFixtureFile, lines.join('\n'));
+  return mediaFixtureFile;
+}
+
+function mediaArgs(suite) {
+  return ['node_modules/brs/bin/cli.js', '--root', 'tests/unit-root', ...mediaSupport, ...mediaModel, ...mediaSuites[suite], mediaFixtures(), `tests/${suite}.test.brs`];
+}
 
 const suites = ['DispatcharrModel', 'GuideModel', 'XmltvModel', 'M3uModel', 'XtreamModel', 'XtreamVodModel', 'XtreamArchiveModel', 'XtreamTask', 'XtreamVodTask', 'SceneUi', 'AerioSurface', 'RemoteHints', 'TaskSupport', 'PlaybackModel', 'NowNextModel', 'PreferenceModel', 'ConnectionStore', 'ConnectionNavigation', 'ConnectionAuthTask', 'CapabilityModel', 'ProgramSearchModel', 'GuideUnifiedSearch', 'PlayerLifecycle', 'VideoGeometry', 'StreamSourceTask', 'GuideSettingsModel', 'ReminderModel', 'GuideMenu', 'LogoCache', 'VideoInput', 'GuideInput', 'GroupInput', 'PlayerOkHold', 'PlayerRemoteInput', 'GuideRemoteInput', 'StartupRecovery', 'AacStartup', 'CapabilityTask', 'PlayerOptionsInput', 'MetadataCacheModel', 'HttpPolicy', 'DvrRecordingModel', 'DvrPresentationModel', 'DvrNavigation', 'DvrView', 'GuideTaskCache', 'GuideMappingFallback', 'MappingTask', 'MappingDetailModel', 'LiveRecovery', 'PlaybackFailure', 'MediaSessionModel', 'VodModel', 'VodState', 'VodSeriesTarget', 'VodSeriesTask', 'CatchupModel', 'DiagnosticModel', 'OnDemandPlayer', 'RecordingSeekModel', 'ArchiveController', 'VodSeriesLoader', 'NavigationModel', 'DescriptionModel', 'VodDescriptionInput', 'SettingsModel', 'PlayerInfoClock', 'TmdbModel', 'TmdbTask', 'VodShelfTask', 'RemoteMapModel', 'SettingsRail', 'SettingsHubInput'];
 suites.unshift('LaunchModel');
@@ -117,13 +160,15 @@ suites.push('GuideRecordingMarks');
 suites.push('DeviceRecommendations');
 suites.push('SettingsSearch');
 suites.push('SettingsHubTools');
-const requested = process.argv.slice(2);
+suites.push(...Object.keys(mediaSuites));
+// --media runs the media server suites only, with the existing model suite first.
+const requested = process.argv.slice(2).flatMap((name) => (name === '--media' ? ['MediaServerModel', ...Object.keys(mediaSuites)] : [name]));
 for (const name of requested) {
   if (!suites.includes(name)) throw new Error(`Unknown suite: ${name}`);
 }
 for (const name of requested.length ? requested : suites) {
   const suite = name === 'ColdLivePlayback' ? 'PlayerLifecycle' : name;
-  const args = [
+  const args = mediaSuites[suite] ? mediaArgs(suite) : [
     'node_modules/brs/bin/cli.js', '--root', 'tests/unit-root',
     'source/DispatcharrModel.brs', 'source/GuideModel.brs', 'source/GuideRecordingMarks.brs', ...(suite === 'MemoryCleanup' ? [] : ['source/SceneUi.brs']), 'source/TaskSupport.brs',
     'components/VodDeepLinkNavigation.brs', 'components/ColdPlayback.brs',
