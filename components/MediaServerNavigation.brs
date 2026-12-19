@@ -14,7 +14,7 @@ sub adoptProfileSignIn()
     connection = connectionStoreEntry(m.connectionStore, m.selectedConnectionId)
     if connection = invalid or connection.provider <> "dispatcharr" then return
     if not loadDispatcharrSyncSettings(m.registry).enabled then return
-    m.adoptTask = CreateObject("roSGNode", "MediaServerTask")
+    m.adoptTask = msNewNode("MediaServerTask")
     m.adoptTask.request = {op: "adopt", baseUrl: normalizeBaseUrl(m.baseUrl), apiKey: m.apiKey, authMode: textValue(m.global.authHeaderMode), userAgent: textValue(m.global.httpUserAgent)}
     m.adoptTask.control = "RUN"
 end sub
@@ -175,7 +175,7 @@ sub playlistPlexProgress(item as object, progress as object, identity as string,
 end sub
 
 sub sendPlaylistReport(item as object, state as string, position as integer, duration as integer)
-    task = CreateObject("roSGNode", "MediaServerTask")
+    task = msNewNode("MediaServerTask")
     task.request = {op: "playlistPlayed", state: state, identity: m.plexPlay.identity, target: m.plexPlay.target, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt(), position: position, duration: duration}
     task.observeField("result", "onPlaylistReported")
     task.control = "RUN"
@@ -204,7 +204,7 @@ sub onVodDetailOpened(event as object)
     if item.kind <> "movie" and item.kind <> "episode" then return
     store = msStoreRead()
     if not msHasPlex(store) or store.playlistWatch = false then return
-    task = CreateObject("roSGNode", "MediaServerTask")
+    task = msNewNode("MediaServerTask")
     task.request = {op: "playlistPlexState", key: item.key, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt()}
     task.observeField("result", "onPlaylistPlexState")
     task.control = "RUN"

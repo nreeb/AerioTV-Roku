@@ -165,16 +165,29 @@ function msPlexIndex(items as object) as object
     return index
 end function
 
-' Marks each card Plex has too. Returns how many changed.
+' Marks each card Plex has too. Returns how many changed. A name the cards themselves give two
+' different TMDB ids is two films, so it pairs only by id.
 function msPlexLink(cards as object, index as object) as integer
     changed = 0
+    ids = {}
+    for each card in cards
+        if card.tmdbId <> "" and card.year > 0
+            name = msCleanTitle(card.title) + "|" + card.year.toStr()
+            if ids[name] = invalid
+                ids[name] = card.tmdbId
+            else if ids[name] <> card.tmdbId
+                ids[name] = "*"
+            end if
+        end if
+    end for
     for each card in cards
         if card.ratingKey = ""
             key = invalid
             if card.tmdbId <> "" then key = index.byId[card.tmdbId]
             if key = invalid and card.year > 0
-                named = index.byName[msCleanTitle(card.title) + "|" + card.year.toStr()]
-                if named <> invalid
+                name = msCleanTitle(card.title) + "|" + card.year.toStr()
+                named = index.byName[name]
+                if named <> invalid and ids[name] <> "*"
                     hit = msMatch(named, card)
                     if hit <> invalid then key = hit.ratingKey
                 end if
@@ -452,9 +465,10 @@ function msPlexCopy(items as object, tmdbId as string, title as string, year as 
     return named
 end function
 
-' A playlist name as Plex would file it: no "EN - " prefix, bracketed tags or trailing year.
+' A playlist name as Plex would file it: no "EN - " or "4K | " prefix, bracketed tags or trailing
+' year. "Dune: Part Two" keeps its first word.
 function msSearchTitle(raw as string) as string
-    text = CreateObject("roRegex", "^\s*[A-Za-z0-9]{2,4}\s*(\||:| - )\s*", "").replace(raw, "")
+    text = msStripPrefix(raw)
     text = CreateObject("roRegex", "[\(\[][^\)\]]*[\)\]]", "").replaceAll(text, " ")
     text = CreateObject("roRegex", "\s[-|]\s*(19|20)[0-9]{2}\s*$", "").replace(text, "")
     return CreateObject("roRegex", "\s+", "").replaceAll(text, " ").trim()
