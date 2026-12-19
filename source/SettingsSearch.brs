@@ -25,6 +25,7 @@ function settingsSearchIndex() as object
 
     ' Connection.
     i.push({title: "Open connection settings (edit / forget / reconnect)", page: "connection", action: "connection", keywords: "server url sign out log out forget reconnect m3u xtream"})
+    i.push({title: "Media Server Integration", page: "connection", action: "mediaServer", keywords: "plex jellyfin emby media server library"})
     i.push({title: "Add Profile", page: "profiles", action: "profiles-add", keywords: "new user"})
     i.push({title: "Ask who is watching at launch", page: "profiles", action: "profiles-ask", keywords: "startup profile picker"})
     i.push({title: "Refresh permissions", page: "permissions", action: "refreshPermissions", keywords: "role reload"})
