@@ -82,6 +82,7 @@ sub init()
     m.phoneRecoveryRequired = false
     m.vod = m.top.findNode("vodLibrary")
     m.vod.observeField("playRequested", "onVodPlay")
+    m.vod.observeField("detailOpened", "onVodDetailOpened")
     m.vod.observeField("stateChange", "onVodStateChange")
     m.vod.observeField("bookmark", "onVodBookmark")
     m.vod.observeField("exitRequested", "closeVodLibrary")

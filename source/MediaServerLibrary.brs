@@ -253,6 +253,8 @@ function msPlaylistProgressCards(progress as dynamic, kind as string) as object
         if card <> invalid and seen[card.key] = invalid and msNumber(entry.duration) > 0
             seen[card.key] = true
             card.progress = msNumber(entry.position) / msNumber(entry.duration)
+            ' The saved title behind the card, so Remove from Continue Watching can clear it.
+            card.vodKey = msText(entry.key)
             card.badge = "In Playlist"
             out.push(card)
         end if
@@ -440,20 +442,6 @@ end function
 
 ' ---- Plex watch state from playlist playback ----
 
-' Watched at 90 percent, as the other AerioTV apps count it.
-function msWatchedAt(position as integer, duration as integer) as boolean
-    return duration > 0 and position >= duration * 0.9
-end function
-
-' Whether a position in the playlist's copy means the same moment in Plex's: within two minutes or
-' five percent. An unknown length counts as different.
-function msSameLength(playing as integer, server as integer) as boolean
-    if playing <= 0 or server <= 0 then return false
-    slack = 120
-    if server * 0.05 > slack then slack = int(server * 0.05)
-    return abs(playing - server) <= slack
-end function
-
 ' Plex's copy of a playlist title: the same TMDB id, else the same name and year.
 function msPlexCopy(items as object, tmdbId as string, title as string, year as integer) as dynamic
     named = invalid
@@ -479,4 +467,19 @@ function msPlexEpisode(items as object, season as integer, episode as integer) a
         if item.season = season and item.episode = episode then return item
     end for
     return invalid
+end function
+
+' What a For You shelf's posters carry, as on the other AerioTV apps: Continue Watching shows its
+' progress bar alone; Ready to Watch no badge; New in Your Library its New tag but no rating.
+function msShelfCards(title as string, cards as object) as object
+    if title <> "Continue Watching" and title <> "Ready to Watch" and title <> "New in Your Library" then return cards
+    out = []
+    for each card in cards
+        copy = {}
+        copy.append(card)
+        if title <> "Ready to Watch" then copy.rating = 0.0
+        if title <> "New in Your Library" then copy.badge = ""
+        out.push(copy)
+    end for
+    return out
 end function

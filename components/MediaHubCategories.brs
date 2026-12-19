@@ -62,7 +62,7 @@ sub drawLibraryHeader()
     if m.listCard <> invalid then pickName = m.listCard.title
     m.libTitle.text = msLibraryHeading(m.kind, m.query, pickName)
     width = m.libTitle.localBoundingRect().width
-    m.libCount.translation = [96 + width + 18, 146]
+    m.libCount.translation = [96 + width + 14, 146]
     count = 0
     if m.shownGrid <> invalid then count = m.shownGrid.count()
     more = false
@@ -467,6 +467,23 @@ sub onCardOption(item as object)
         if m.sub = "foryou" then drawRows() else drawGrid(currentGridSource())
     else if item.id = "removeContinue"
         runTask("mark", {op: "plexMark", mark: "removeContinue", ratingKey: card.ratingKey})
+    else if item.id = "clearProgress"
+        ' A playlist title's place is this Roku's own: the scene clears it, and the shelf drops it now.
+        if m.clearedProgress = invalid then m.clearedProgress = {}
+        m.clearedProgress[card.vodKey] = true
+        for each entry in msArray(m.top.config.progress)
+            if msText(entry.key) = card.vodKey then m.top.progressCleared = entry
+        end for
+        m.homeRows = {}
+        askForHome()
+    else if item.id = "playPlex" or item.id = "restartPlex"
+        m.card = card
+        start = 0
+        if item.id = "playPlex" then start = msNumber(card.playOffset)
+        play(card.playKey, start)
+    else if item.id = "playPlaylist" or item.id = "restartPlaylist"
+        m.kept = {kind: m.kind, scope: m.top.config.scope, sub: m.sub, query: m.query, list: m.listCard}
+        m.top.playlistRequested = {kind: card.kind, id: card.playlistId, query: card.title, play: true, restart: item.id = "restartPlaylist"}
     end if
 end sub
 

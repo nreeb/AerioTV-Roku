@@ -33,7 +33,7 @@ function msTitleMeta(year as integer, minutes as integer, genres as object, rati
     text = parts.join(" · ")
     stars = msRatingText(rating)
     if stars <> ""
-        if text <> "" then text = text + "  "
+        if text <> "" then text = text + " · "
         text = text + "★ " + stars
     end if
     return text
@@ -134,8 +134,8 @@ function msMergeDetails(first as object, second as object) as object
     return out
 end function
 
-' The facts grid under the cast: Genre, Released, Runtime, Director, Cast, Country; a series has
-' its seasons and episodes in Runtime's place.
+' The Details grid under the cast: Genre, Released, Runtime, Director, Country; a series has its
+' seasons and episodes in Runtime's place.
 function msFacts(details as object, kind as string) as object
     out = []
     if details.genres.count() > 0
@@ -145,7 +145,9 @@ function msFacts(details as object, kind as string) as object
         end for
         out.push({label: "Genre", value: shown.join(", ")})
     end if
-    released = msDateText(details.released)
+    ' Released only when it is a date, not a bare year.
+    released = ""
+    if len(msText(details.released)) > 4 then released = msDateText(details.released)
     if released <> "" then out.push({label: "Released", value: released})
     if kind = "series"
         if details.seasons > 0
@@ -161,17 +163,9 @@ function msFacts(details as object, kind as string) as object
         out.push({label: "Runtime", value: msRuntimeText(details.minutes)})
     end if
     if details.directors.count() > 0
-        label = "Director"
-        if kind = "series" then label = "Created by"
-        out.push({label: label, value: details.directors.join(", ")})
+        out.push({label: "Director", value: details.directors.join(", ")})
     end if
-    if details.cast.count() > 0
-        names = []
-        for each person in details.cast
-            if names.count() < 3 then names.push(person.name)
-        end for
-        out.push({label: "Cast", value: names.join(", ")})
-    end if
+    ' The cast has its own strip above, so it is not repeated here.
     if details.countries.count() > 0 then out.push({label: "Country", value: details.countries[0]})
     return out
 end function
@@ -190,7 +184,7 @@ function msStatusCard(card as object) as dynamic
         return {title: "Downloading to Plex", note: note, percent: msNumber(card.percent)}
     end if
     if status = 2 or status = 3 then return {title: "Requested for Plex", note: "Waiting to be picked up", percent: -1}
-    if status = 5 and msText(card.ratingKey) = "" then return {title: "Ready on Plex", note: "It will show up in your library soon", percent: -1}
+    if status = 5 and msText(card.ratingKey) = "" then return {title: "Ready on Plex", note: "It shows up here once Plex has read it in", percent: -1}
     return invalid
 end function
 
@@ -214,7 +208,7 @@ function msNextAirText(upcoming as dynamic, nowIso as string) as string
     what = "Next episode (S" + msNumber(upcoming.season).toStr() + " E" + msNumber(upcoming.episode).toStr() + ")"
     air = left(upcoming.airDate, 10)
     if air < left(nowIso, 10) then return ""
-    if air = left(nowIso, 10) then return what + " nowIso"
+    if air = left(nowIso, 10) then return what + " today"
     tomorrow = CreateObject("roDateTime")
     tomorrow.fromISO8601String(left(nowIso, 10) + "T12:00:00Z")
     tomorrow.fromSeconds(tomorrow.asSeconds() + 86400)
