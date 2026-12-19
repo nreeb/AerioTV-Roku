@@ -236,16 +236,17 @@ function opAdoptAccount(request as object) as object
     if record.status <> 200 then return {ok: false}
     ' Only the main profile's data carries the household setup.
     shared = msMap(msMap(msMap(msMap(record.data)["categories"])["mediaServers"])["data"])
+    setup = msSyncedSetup(shared)
     if shared["plex"] <> invalid or shared["perProfile"] <> invalid
-        msHouseholdWrite({separate: msTrue(msMap(shared["perProfile"])["on"]), main: msOwnSection()})
+        msHouseholdWrite({separate: msTrue(setup.perProfile), main: msOwnSection()})
     end if
     ' What setup needs to say "Your home uses Plex on ..." and to find the request server.
-    plex = msMap(shared["plex"])
-    if plex.count() > 0 and not msTrue(plex["removed"]) then msHouseholdWrite({serverName: msText(plex["serverName"]), seerrUrl: msText(msMap(shared["seerr"])["url"])})
+    if setup.plexServerId <> invalid then msHouseholdWrite({serverName: setup.plexServerName, seerrUrl: msText(setup.seerrUrl)})
     part = profilePlexAccount(record.data)
     if part = invalid then return {ok: false}
+    ' Epoch milliseconds: read long, so the comparison cannot wrap at 32 bits.
     ownAt = invalid
-    if msStoreSection() = msOwnSection() then ownAt = msNumber(m.store.accountAt)
+    if msStoreSection() = msOwnSection() then ownAt = msTime(m.store.accountAt)
     if not profilePlexIsNews(part, ownAt) then return {ok: false}
     if part.removed
         msStoreDropOwnAccount()
