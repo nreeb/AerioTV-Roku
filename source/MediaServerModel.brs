@@ -141,10 +141,37 @@ function msSeconds(milliseconds as dynamic) as integer
     return int(milliseconds / 1000)
 end function
 
-' A name reduced to what two catalogs agree on: no quality or language prefix, year, or punctuation.
+' A playlist name without the quality or language marks providers put in front of it: "4K | ",
+' "[UHD] ", "HD - ", "EN - ", "FR | ". Only real marks go: a short word before a colon is part of
+' the title ("Dune: Part Two", "Alien: Romulus", "CSI: Miami"). A language code counts only in
+' capitals before a bar or a spaced dash. Repeated, for names like "EN - 4K | Title".
+function msStripPrefix(raw as string) as string
+    quality = CreateObject("roRegex", "^\s*[\[(]?(UHD|FHD|4K|HD|SD)\b[\])]?\s*([:|\-]\s*)?", "i")
+    language = CreateObject("roRegex", "^\s*[A-Z]{2,3}(\s*\|\s*|\s+-\s+)", "")
+    text = raw
+    for pass = 1 to 4
+        before = text
+        text = language.replace(quality.replace(text, ""), "")
+        if text = before then exit for
+    end for
+    return text
+end function
+
+' Accented Latin letters as their plain letter, so "Amélie" and "Amelie" are one name. Alternations,
+' not character classes, so multi-byte letters match whole.
+function msFoldAccents(text as string) as string
+    if not CreateObject("roRegex", "[^\x00-\x7f]", "").isMatch(text) then return text
+    folds = [["a", "à|á|â|ã|ä|å|ā|À|Á|Â|Ã|Ä|Å|Ā"], ["c", "ç|Ç"], ["e", "è|é|ê|ë|ē|È|É|Ê|Ë|Ē"], ["i", "ì|í|î|ï|Ì|Í|Î|Ï"], ["n", "ñ|Ñ"], ["o", "ò|ó|ô|õ|ö|ø|ō|Ò|Ó|Ô|Õ|Ö|Ø|Ō"], ["u", "ù|ú|û|ü|ū|Ù|Ú|Û|Ü|Ū"], ["y", "ý|ÿ|Ý"], ["ae", "æ|Æ"], ["oe", "œ|Œ"], ["ss", "ß"]]
+    for each fold in folds
+        text = CreateObject("roRegex", fold[1], "").replaceAll(text, fold[0])
+    end for
+    return text
+end function
+
+' A name reduced to what two catalogs agree on: no quality or language prefix, year, accents or
+' punctuation.
 function msCleanTitle(raw as string) as string
-    text = lcase(raw)
-    text = CreateObject("roRegex", "^\s*[a-z0-9]{2,4}\s*(\||:| - )\s*", "").replace(text, "")
+    text = msFoldAccents(lcase(msStripPrefix(raw)))
     text = CreateObject("roRegex", "[\(\[][^\)\]]*[\)\]]", "").replaceAll(text, " ")
     text = CreateObject("roRegex", "\s[-|]\s*(19|20)[0-9]{2}\s*$", "").replace(text, "")
     text = CreateObject("roRegex", "&", "").replaceAll(text, " and ")
