@@ -51,6 +51,30 @@ for (const name of Object.keys(allowlist)) {
   else if (called(name)) gaps.push(`allowlist: ${name} is now called from a test; remove it`);
 }
 
+// Server-only marks never leave this Roku. A title only the Plex or request server has can be put
+// on the watchlist or hidden; apps without the media server feature read Dispatcharr Sync's
+// watchlist and hiddenTitles rows and would show it as a blank tile. So no sync code may touch the
+// media server's own store, and sync code that reads watchlist or hidden marks must take them
+// through msShareableMarks (or msIsServerMark) in source/MediaServerLists.brs.
+const syncFiles = ['source', 'components'].flatMap((folder) => readdirSync(folder).filter((name) => /Sync.*\.brs$/.test(name)).map((name) => join(folder, name)));
+// Code only: string literals and comments removed, so names in descriptors and notes do not count.
+// An index by a mark's name, data["watchlist"], is kept as data.watchlist.
+const syncCode = (text) => text.replace(/\[\s*"(watchlist|hidden|hiddenTitles)"\s*\]/gi, '.$1').replace(/"(?:[^"\n]|"")*"/g, '""').split('\n').map((line) => line.replace(/'.*$/, '').replace(/^\s*rem\b.*$/i, '')).join('\n');
+const touchesServerStore = (raw, code) => /AerioTVMedia/.test(raw) || /\b(?:msStore\w*|msWatch\w*|msHidden\w*|msRegistrySection)\s*\(/i.test(code);
+const readsMarks = (code) => /\.(?:watchlist|hidden)\b|\bhiddenTitles\b|\bvodState\w*\s*\(/i.test(code);
+const checkpointed = (code) => /\b(?:msShareableMarks|msIsServerMark)\s*\(/i.test(code);
+// The detectors themselves, so a change to them cannot quietly turn the guard off.
+if (!readsMarks(syncCode('rows = state.watchlist')) || !readsMarks(syncCode('x = vodState(raw)')) || !readsMarks(syncCode('c = data["hiddenTitles"]')) || readsMarks(syncCode('names = ["watchlist", "hiddenTitles"] \' vod.watchlist'))) gaps.push('sync guard: the mark detector is broken');
+if (!touchesServerStore('', syncCode('data = msStoreRead()')) || !checkpointed(syncCode('rows = msShareableMarks(list)'))) gaps.push('sync guard: the store or checkpoint detector is broken');
+if (syncFiles.length < 10) gaps.push(`sync guard: found only ${syncFiles.length} sync files; the file pattern no longer matches the sync code`);
+for (const file of syncFiles) {
+  const raw = readFileSync(file, 'utf8');
+  const code = syncCode(raw);
+  if (touchesServerStore(raw, code)) gaps.push(`${file}: sync code touches the media server store; server-only marks must never be shared or replaced by sync`);
+  if (readsMarks(code) && !checkpointed(code)) gaps.push(`${file}: sync code reads watchlist or hidden marks without msShareableMarks; server-only titles would reach Dispatcharr Sync`);
+}
+console.log(`Server-only mark guard: ${syncFiles.length} sync files checked.`);
+
 console.log(`Media server coverage: ${covered} of ${total} functions in ${sourceFiles.length} files are exercised by tests.`);
 for (const [name, reason] of Object.entries(allowlist)) console.log(`  allowed untested: ${name} (${reason})`);
 if (gaps.length) {
