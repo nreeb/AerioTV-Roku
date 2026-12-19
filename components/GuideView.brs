@@ -197,7 +197,7 @@ sub buildCanvas()
         catchup.height = 20
         catchup.loadDisplayMode = "scaleToFit"
         catchup.visible = false
-        m.rows.push({root: root, background: background, number: number, badge: badge, catchup: catchup, logo: logo, logoBounds: invalid, logoCorners: [], name: name, tiles: []})
+        m.rows.push({root: root, background: background, number: number, badge: badge, catchup: catchup, logo: logo, logoBounds: invalid, logoCorners: [], railCorners: [], name: name, tiles: []})
     end for
     m.nowLine = uiRect(m.canvas, 336, 300, 2, 678, "0x1AC4D8AA")
     m.nowDot = uiSurface(m.canvas, 331, 294, 12, 12, 6, "0x1AC4D8FF")
@@ -540,6 +540,7 @@ sub drawGuide()
     m.nowLine.height = m.rowCount * geometry.rowHeight
     for i = 0 to m.ticks.count() - 1
         m.ticks[i].text = uiTime(m.viewStart + i * 1800)
+        styleGuideTick(m.ticks[i], m.viewStart + i * 1800)
         tickX = timeX + 10 + i * 300
         m.ticks[i].translation = [tickX, 270]
         m.ticks[i].visible = not (overlayOpen and tickX < 400)
@@ -557,6 +558,13 @@ sub drawGuide()
         if row.root.visible
             row.background.height = geometry.tileHeight
             row.background.width = railW - 1
+            railBounds = invalid
+            if m.settings.guideStyle = "broadcast"
+                row.background.width = railW - 4
+                ' The rail cell is rounded like the program tiles beside it.
+                railBounds = {x: 0, y: 0, w: row.background.width, h: geometry.tileHeight, radius: guideBroadcastCornerRadius()}
+            end if
+            uiLayoutCutoutCorners(row.root, row.railCorners, railBounds, "0x0A1628FF")
             studio = guideStudioCurrent()
             if studio <> invalid
                 if row.studioRail <> studio.rail
@@ -747,18 +755,24 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
     railW = guideRailWidth(m.settings)
     oneLine = geometry.doesExist("oneLine")
     gap = 1
-    if broadcast then gap = 3
+    ' Broadcast: a 4 px gutter between tiles (and rows: rowHeight - tileHeight),
+    ' with the fill covering the whole tile, so the gutter stays even and narrow
+    ' against the corner radius.
+    if broadcast then gap = 4
     nowSeconds = uiNow()
     studio = guideStudioCurrent()
     while row.tiles.count() < cells.count()
         root = row.root.createChild("Group")
         border = uiRect(root, 0, 0, 100, 95, "0x17344AFF")
         fill = uiRect(root, 2, 2, 96, 91, "0x0D1E35FF")
+        ' Broadcast: shades the part of the airing program that has already aired.
+        elapsed = uiRect(root, 0, 0, 1, 1, "0x00000038")
+        elapsed.visible = false
         title = uiLabel(root, "", 14, 14, 70, 37, 25)
         title.maxLines = 1
         time = uiLabel(root, "", 14, 55, 70, 29, 20, "0x9EB5C9FF")
         time.vertAlign = "center"
-        row.tiles.push({root: root, border: border, fill: fill, title: title, subtitle: invalid, time: time, badges: [], corners: [], inkMode: ""})
+        row.tiles.push({root: root, border: border, fill: fill, elapsed: elapsed, title: title, subtitle: invalid, time: time, badges: [], corners: [], inkMode: ""})
     end while
     for i = 0 to row.tiles.count() - 1
         tile = row.tiles[i]
@@ -794,7 +808,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             badgeY = geometry.badgeY
             focused = selected and cell.startsAt <= m.anchor and cell.endsAt > m.anchor and not m.primaryNavigation.active and not m.navigator.active and m.picker = invalid and not m.details.active and not m.searchView.active
             inset = 2
-            if broadcast then inset = 3
+            if broadcast then inset = 0
             if focused and not (broadcast and studio <> invalid) then inset = 4
             tile.fill.translation = [inset, inset]
             fillWidth = width - inset * 2
@@ -825,6 +839,16 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                 if studio <> invalid then uiSetColor(tile.fill, studio.focus)
             end if
             if focused and broadcast and studio <> invalid then uiSetColor(tile.fill, studio.focus)
+            ' Broadcast: a light shade from the cell's left edge to the now line on
+            ' the airing program. The focused cell stays clear so its text reads.
+            elapsedWidth = 0
+            if broadcast and airing and not focused then elapsedWidth = int((nowSeconds - cell.startsAt) / 6)
+            if elapsedWidth > width then elapsedWidth = width
+            tile.elapsed.visible = elapsedWidth >= 1
+            if tile.elapsed.visible
+                tile.elapsed.width = elapsedWidth
+                tile.elapsed.height = geometry.tileHeight
+            end if
             inkMode = ""
             if studio <> invalid
                 inkMode = "light"
@@ -845,12 +869,9 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             end if
             cornerBounds = invalid
             if broadcast
-                ' The cut-outs must sit on the VISIBLE cell: the fill is inset inside
-                ' the tile, and corners cut at the tile's outer edge left the fill's
-                ' corners square. A focus ring (theme colors only) is the one case
-                ' that still rounds the full tile.
-                cornerBounds = {x: inset, y: inset, w: width - inset * 2, h: geometry.tileHeight - inset * 2, radius: 10}
-                if focused and studio = invalid then cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: 14}
+                ' The fill covers the whole tile; a focus ring (theme colors only)
+                ' insets the fill, and the cut-outs still round the full tile.
+                cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: guideBroadcastCornerRadius()}
             else if m.settings.roundedProgramCells
                 cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight}
             end if
@@ -1012,6 +1033,15 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                 end if
             end if
             tile.time.visible = showTime
+            ' Broadcast: programs that have already ended draw their text dimmer; the
+            ' focused cell keeps full ink.
+            ink = 1.0
+            if broadcast and cell.program <> invalid and not focused
+                if cell.program.endsAt <= nowSeconds then ink = 0.58
+            end if
+            tile.title.opacity = ink
+            tile.time.opacity = ink
+            if tile.subtitle <> invalid then tile.subtitle.opacity = ink
         end if
     end for
 end sub
@@ -1914,3 +1944,39 @@ end function
 function guideLogosRounded() as boolean
     return m.settings.roundedGuideLogos = true or m.settings.guideStyle = "broadcast"
 end function
+
+' Broadcast: the time ruler reads in hour blocks. Hour labels are bold and
+' bright, half-hour labels smaller and in the secondary color. Classic keeps one
+' style for every label. Fonts change only when a label's kind changes.
+sub styleGuideTick(label as object, epoch as integer)
+    kind = "classic"
+    if m.settings.guideStyle = "broadcast"
+        date = CreateObject("roDateTime")
+        date.fromSeconds(epoch)
+        date.toLocalTime()
+        if date.getMinutes() = 0 then kind = "hour" else kind = "half"
+    end if
+    if not label.hasField("tickKind")
+        ' uiLabel built every tick in the Classic style.
+        label.addField("tickKind", "string", false)
+        label.tickKind = "classic"
+    end if
+    if label.tickKind = kind then return
+    label.tickKind = kind
+    if kind = "hour"
+        label.font = "font:MediumBoldSystemFont"
+        uiSetFont(label, 22)
+        uiSetColor(label, "0xE8F3FAFF")
+        label.vertAlign = "bottom"
+    else if kind = "half"
+        label.font = "font:MediumSystemFont"
+        uiSetFont(label, 18, "font", true)
+        uiSetColor(label, "0x9EB5C9FF")
+        label.vertAlign = "bottom"
+    else
+        label.font = "font:MediumSystemFont"
+        uiSetFont(label, 22, "font", true)
+        uiSetColor(label, "0x9EB5C9FF")
+        label.vertAlign = "top"
+    end if
+end sub
