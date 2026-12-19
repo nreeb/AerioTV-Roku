@@ -100,7 +100,8 @@ end function
 
 ' ---- Plex watchlist ----
 
-' Every title the Plex catalog answered with, wherever the answer nests it.
+' Every title the Plex catalog answered with, wherever the answer nests it: a Metadata list, or
+' one Metadata object per hit as the catalog search nests them (SearchResult[].Metadata).
 sub msCollectMetadata(node as dynamic, out as object, depth as integer)
     if depth > 6 then return
     if type(node) = "roAssociativeArray"
@@ -110,6 +111,8 @@ sub msCollectMetadata(node as dynamic, out as object, depth as integer)
                 for each raw in value
                     out.push(raw)
                 end for
+            else if lcase(name) = "metadata" and type(value) = "roAssociativeArray"
+                out.push(value)
             else
                 msCollectMetadata(value, out, depth + 1)
             end if

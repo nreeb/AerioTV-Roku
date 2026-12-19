@@ -675,7 +675,7 @@ end function
 function msRatingValue(value as dynamic) as float
     if value = invalid then return 0.0
     t = type(value)
-    if t = "roString" or t = "String" then return val(value)
+    if t = "roString" or t = "String" then return val(value) * 1.0
     if t = "roInteger" or t = "Integer" or t = "roFloat" or t = "Float" or t = "roDouble" or t = "Double" or t = "LongInteger" then return value * 1.0
     return 0.0
 end function
