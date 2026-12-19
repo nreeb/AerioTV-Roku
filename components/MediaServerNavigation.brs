@@ -129,18 +129,95 @@ function mediaPlaybackBusy() as boolean
     return msPlaybackBusy(states)
 end function
 
-' Tells Plex what was watched from the playlist, once per playback, when Setup's "Update Plex from
-' playlist playback" is on and Plex has the title.
-sub reportPlaylistToPlex(item as object, progress as object, identity as string)
-    if m.plexReported = identity then return
+' ---- Plex watch state from playlist playback ----
+
+' Keeps Plex up to date while a playlist movie or episode plays, as Setup's "Update Plex from
+' playlist playback" asks: "playing" every ten seconds, watched once at 90 percent, "stopped" at the
+' end. The Plex copy is looked up once, by the first report, and reused.
+sub playlistPlexProgress(item as object, progress as object, identity as string, final as boolean)
+    if item.kind <> "movie" and item.kind <> "episode" then return
+    if m.plexPlay = invalid or m.plexPlay.identity <> identity
+        store = msStoreRead()
+        m.plexPlay = {identity: identity, off: not msHasPlex(store) or store.playlistWatch = false, target: invalid, marked: false, lastSent: 0, stopped: false}
+    end if
+    play = m.plexPlay
+    if play.off or play.stopped then return
+    position = int(progress.position)
+    duration = int(progress.duration)
+    if progress.finished = true then position = duration
+    if position <= 0 or duration <= 0 then return
+    if final
+        play.stopped = true
+        ' This Roku played it now, so a Plex position from before does not win next time.
+        store = msStoreRead()
+        msStoreWrite({playlistSeen: msSeenKeep(store.playlistSeen, item.key, CreateObject("roDateTime").asSeconds())})
+        if not play.marked then sendPlaylistReport(item, "stopped", position, duration)
+        return
+    end if
+    if type(play.target) = "roAssociativeArray" and play.target.none = true then return
+    if msWatchedAt(position, duration)
+        if not play.marked
+            play.marked = true
+            sendPlaylistReport(item, "watched", position, duration)
+        end if
+        return
+    end if
+    now = uiNow()
+    if now - play.lastSent < 10 then return
+    play.lastSent = now
+    sendPlaylistReport(item, "playing", position, duration)
+end sub
+
+sub sendPlaylistReport(item as object, state as string, position as integer, duration as integer)
+    task = CreateObject("roSGNode", "MediaServerTask")
+    task.request = {op: "playlistPlayed", state: state, identity: m.plexPlay.identity, target: m.plexPlay.target, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt(), position: position, duration: duration}
+    task.observeField("result", "onPlaylistReported")
+    task.control = "RUN"
+    if m.plexTasks = invalid then m.plexTasks = []
+    m.plexTasks.push(task)
+end sub
+
+sub onPlaylistReported(event as object)
+    task = event.getRoSGNode()
+    result = event.getData()
+    if m.plexPlay <> invalid and type(result) = "roAssociativeArray" and type(result.target) = "roAssociativeArray"
+        if task.request.identity = m.plexPlay.identity then m.plexPlay.target = result.target
+    end if
+    kept = []
+    for each running in m.plexTasks
+        if not running.isSameNode(task) then kept.push(running)
+    end for
+    m.plexTasks = kept
+end sub
+
+' A playlist movie's or episode's page opened: reads where Plex is in it, and takes Plex's position
+' or watched mark when Plex saw it after this Roku did.
+sub onVodDetailOpened(event as object)
+    item = event.getData()
+    if type(item) <> "roAssociativeArray" then return
     if item.kind <> "movie" and item.kind <> "episode" then return
     store = msStoreRead()
     if not msHasPlex(store) or store.playlistWatch = false then return
-    m.plexReported = identity
-    position = int(progress.position)
-    if progress.finished = true then position = int(progress.duration)
     task = CreateObject("roSGNode", "MediaServerTask")
-    task.request = {op: "playlistPlayed", kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt(), position: position, duration: int(progress.duration)}
+    task.request = {op: "playlistPlexState", key: item.key, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt()}
+    task.observeField("result", "onPlaylistPlexState")
     task.control = "RUN"
-    m.plexWatchTask = task
+    m.plexStateTask = task
+    m.plexStateItem = item
+end sub
+
+sub onPlaylistPlexState(event as object)
+    result = event.getData()
+    item = m.plexStateItem
+    m.plexStateTask = invalid
+    if type(result) <> "roAssociativeArray" or result.ok <> true or item = invalid or result.key <> item.key then return
+    seen = msMap(msStoreRead().playlistSeen)
+    entry = vodStateEntry(m.accountPreferences.vod, item)
+    localDuration = 0
+    if entry <> invalid then localDuration = int(entry.duration)
+    patch = msPlexMarkPatch(result.mark, msNumber(seen[item.key]), localDuration)
+    if patch = invalid then return
+    print "AerioTV media: playlist title takes Plex's newer watch state"
+    saveVodChange(item, patch)
+    m.vod.serverMark = {key: item.key}
 end sub

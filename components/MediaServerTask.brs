@@ -35,6 +35,7 @@ sub runMediaRequest()
     if op = "plexMark" then result = opPlexMark(request)
     if op = "timeline" then result = opTimeline(request)
     if op = "playlistPlayed" then result = opPlaylistPlayed(request)
+    if op = "playlistPlexState" then result = opPlaylistPlexState(request)
     if op = "browseArt" then result = opBrowseArt(request)
     result.op = op
     if request.token <> invalid then result.token = request.token
@@ -1273,38 +1274,109 @@ function opTimeline(request as object) as object
 end function
 
 ' Playlist playback tells Plex what was watched, as Setup's "Update Plex from playlist playback"
-' asks: watched past 90 percent, else where it stopped when the two copies are the same length.
+' asks and Android TV does: "playing" every ten seconds and "stopped" at the end when the two copies
+' are the same length, and watched once at 90 percent. The Plex copy is found once per playback and
+' sent back for the next report. A report Plex does not take is held and sent later.
 function opPlaylistPlayed(request as object) as object
-    if not msHasPlex(m.store) or m.store.playlistWatch = false then return {ok: false}
+    if not msHasPlex(m.store) or m.store.playlistWatch = false then return {ok: false, target: invalid}
     position = msNumber(request.position)
     duration = msNumber(request.duration)
-    if position <= 0 or duration <= 0 then return {ok: false}
-    target = invalid
-    if request.kind = "episode"
-        show = plexFind("show", msText(request.seriesTmdbId), msText(request.seriesTitle), 0)
-        if show <> invalid then target = msPlexEpisode(msPlexItems(plexGet("/library/metadata/" + show.ratingKey + "/allLeaves")), msNumber(request.season), msNumber(request.episode))
-    else
-        target = plexFind("movie", msText(request.tmdbId), msText(request.title), msNumber(request.year))
-    end if
+    target = request.target
+    if type(target) <> "roAssociativeArray" then target = playlistTarget(request)
     if target = invalid
         print "AerioTV media: playlist playback not in Plex"
-        return {ok: false}
+        return {ok: false, target: {none: true}}
     end if
-    key = msEncode(target.ratingKey)
-    if msWatchedAt(position, duration)
-        response = msHttp("GET", m.store.serverUri + "/:/scrobble?identifier=com.plexapp.plugins.library&key=" + key, plexHeaders(m.store.serverToken), "", 8000)
-        print "AerioTV media: playlist playback marked watched on Plex "; response.status
-        return {ok: response.status >= 200 and response.status <= 299}
+    if position <= 0 or duration <= 0 then return {ok: false, target: target}
+    if request.state = "watched" or (request.state = "stopped" and msWatchedAt(position, duration))
+        ok = sendPlexReport({server: m.store.serverId, key: target.ratingKey, position: 0, duration: target.duration, watched: "yes", at: msNow()})
+        print "AerioTV media: playlist playback marked watched on Plex "; ok
+        return {ok: ok, target: target, marked: true}
     end if
     ' A different cut would put Plex's position somewhere else.
-    if not msSameLength(duration, target.duration)
-        print "AerioTV media: playlist playback length differs from Plex, position not sent"
-        return {ok: false}
-    end if
-    sent = opTimeline({ratingKey: target.ratingKey, state: "stopped", position: position, duration: target.duration})
-    print "AerioTV media: playlist playback position sent to Plex "; sent.ok
-    return sent
+    if not msSameLength(duration, target.duration) then return {ok: false, target: target}
+    ok = sendPlexReport({server: m.store.serverId, key: target.ratingKey, position: position, duration: target.duration, watched: "", at: msNow(), state: request.state})
+    if request.state = "stopped" then print "AerioTV media: playlist playback position sent to Plex "; ok
+    return {ok: ok, target: target}
 end function
+
+' Plex's copy of the playlist movie or episode: {ratingKey, duration, offset, seenAt, viewCount}.
+function playlistTarget(request as object) as dynamic
+    found = invalid
+    if request.kind = "episode"
+        show = plexFind("show", msText(request.seriesTmdbId), msText(request.seriesTitle), 0)
+        if show <> invalid then found = msPlexEpisode(msPlexItems(plexGet("/library/metadata/" + show.ratingKey + "/allLeaves")), msNumber(request.season), msNumber(request.episode))
+    else
+        found = plexFind("movie", msText(request.tmdbId), msText(request.title), msNumber(request.year))
+    end if
+    if found = invalid then return invalid
+    return {ratingKey: found.ratingKey, duration: found.duration, offset: found.viewOffset, seenAt: found.seenAt, viewCount: found.viewCount}
+end function
+
+' Where Plex is in a playlist title, read when its page opens, so a newer Plex position or watched
+' mark can show on this Roku.
+function opPlaylistPlexState(request as object) as object
+    if not msHasPlex(m.store) or m.store.playlistWatch = false then return {ok: false, key: request.key}
+    flushPlexReports()
+    target = playlistTarget(request)
+    if target = invalid then return {ok: false, key: request.key}
+    return {ok: true, key: request.key, mark: target}
+end function
+
+function msNow() as integer
+    return CreateObject("roDateTime").asSeconds()
+end function
+
+' Sends one report; if Plex does not take it, holds it for later. Once Plex answers again, sends
+' what was held.
+function sendPlexReport(report as object) as boolean
+    ok = deliverPlexReport(report, msText(report.state))
+    held = msArray(m.store.pendingReports)
+    if not ok
+        print "AerioTV media: watch state not sent to Plex; kept for later"
+        m.store = msStoreWrite({pendingReports: msPendingAdd(held, report)})
+    else if held.count() > 0
+        m.store = msStoreWrite({pendingReports: msPendingWithout(held, report.server, report.key)})
+        flushPlexReports()
+    end if
+    return ok
+end function
+
+function deliverPlexReport(report as object, state as string) as boolean
+    key = msEncode(msText(report.key))
+    if report.watched = "yes" or report.watched = "no"
+        action = "scrobble"
+        if report.watched = "no" then action = "unscrobble"
+        response = msHttp("GET", m.store.serverUri + "/:/" + action + "?identifier=com.plexapp.plugins.library&key=" + key, plexHeaders(m.store.serverToken), "", 8000)
+        return response.status >= 200 and response.status <= 299
+    end if
+    if state = "" then state = "stopped"
+    return opTimeline({ratingKey: msText(report.key), state: state, position: msNumber(report.position), duration: msNumber(report.duration)}).ok
+end function
+
+' Sends what was held, unless Plex has seen the title since or it is too old.
+sub flushPlexReports()
+    held = msArray(m.store.pendingReports)
+    if held.count() = 0 or not msHasPlex(m.store) then return
+    keep = []
+    now = msNow()
+    for each report in held
+        done = msText(report.server) <> m.store.serverId or msPendingStale(report, 0, now)
+        if not done
+            items = msPlexItems(plexGet("/library/metadata/" + msText(report.key), 6000))
+            if items.count() = 0
+                keep.push(report)
+            else
+                done = msPendingStale(report, items[0].seenAt, now) or deliverPlexReport(report, "stopped")
+                if not done then keep.push(report)
+            end if
+        end if
+    end for
+    if keep.count() <> held.count()
+        print "AerioTV media: sent "; held.count() - keep.count(); " held Plex reports"
+        m.store = msStoreWrite({pendingReports: keep})
+    end if
+end sub
 
 ' A title in the Plex libraries Setup has on, found by its name and matched by TMDB id or year.
 function plexFind(plexType as string, tmdbId as string, title as string, year as integer) as dynamic

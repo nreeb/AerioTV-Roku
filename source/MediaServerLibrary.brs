@@ -440,20 +440,6 @@ end function
 
 ' ---- Plex watch state from playlist playback ----
 
-' Watched at 90 percent, as the other AerioTV apps count it.
-function msWatchedAt(position as integer, duration as integer) as boolean
-    return duration > 0 and position >= duration * 0.9
-end function
-
-' Whether a position in the playlist's copy means the same moment in Plex's: within two minutes or
-' five percent. An unknown length counts as different.
-function msSameLength(playing as integer, server as integer) as boolean
-    if playing <= 0 or server <= 0 then return false
-    slack = 120
-    if server * 0.05 > slack then slack = int(server * 0.05)
-    return abs(playing - server) <= slack
-end function
-
 ' Plex's copy of a playlist title: the same TMDB id, else the same name and year.
 function msPlexCopy(items as object, tmdbId as string, title as string, year as integer) as dynamic
     named = invalid
