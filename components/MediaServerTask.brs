@@ -388,7 +388,7 @@ end sub
 
 sub addRow(rows as object, title as string, cards as object)
     if cards.count() = 0 then return
-    rows.push({title: title, cards: cards})
+    rows.push({title: title, cards: msShelfCards(title, cards)})
     publishRows(rows)
 end sub
 
@@ -544,7 +544,7 @@ function myRequests(kind as string) as object
             card = msSeerrCard(detail.data, forced)
             if card <> invalid
                 card.minutesLeft = downloadMinutesLeft(detail.data)
-                card.subtitle = msRequestNote(msNumber(entry.status), card)
+                card.badge = msRequestNote(msNumber(entry.status), card)
                 mine.push(card)
             end if
         end if

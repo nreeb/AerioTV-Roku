@@ -124,14 +124,41 @@ function msBadge(card as object) as string
 end function
 
 function msBadgeColor(badge as string) as string
-    if badge = "Request" then return "0x3B9BFFFF"
-    if badge = "Requested" then return "0xFFB020FF"
-    if instr(1, badge, "Downloading") = 1 then return "0x8B5CF6FF"
-    if badge = "In Playlist" then return "0x0FB5AEFF"
-    if left(badge, 3) = "New" then return "0x1AC4D8FF"
-    if badge = "This season" then return "0xFFB020FF"
-    if instr(1, badge, "Plex") > 0 then return "0x22A861FF"
-    return "0x2A2F3AFF"
+    return msPosterBadge(badge).fill
+end function
+
+' Which of the other AerioTV apps' badge kinds a badge's text is, checked in their order.
+function msBadgeKind(text as string) as string
+    if text = "Request" then return "request"
+    if text = "Requested" then return "requested"
+    if text = "In Playlist" then return "playlist"
+    if left(text, 11) = "Downloading" or right(text, 1) = "%" then return "downloading"
+    if instr(1, text, "Plex") > 0 or right(text, 9) = "Available" or text = "Ready" or left(text, 3) = "New" then return "available"
+    return "other"
+end function
+
+' A poster's status pill: solid fill and its text color.
+function msPosterBadge(text as string) as object
+    kind = msBadgeKind(text)
+    if kind = "request" then return {fill: "0x3B9BFFFF", ink: "0xFFFFFFFF"}
+    if kind = "requested" then return {fill: "0xFFB020FF", ink: "0x231600FF"}
+    if kind = "playlist" then return {fill: "0x0FB5AEFF", ink: "0x00201FFF"}
+    if kind = "downloading" then return {fill: "0x8B5CF6FF", ink: "0xFFFFFFFF"}
+    if kind = "available" then return {fill: "0x22A861FF", ink: "0xFFFFFFFF"}
+    return {fill: "0x202733E6", ink: "0xFFFFFFFF"}
+end function
+
+' A title page badge: the hue at a fifth behind lighter text of the same hue. "Not on Plex yet"
+' takes the request hue.
+function msDetailBadge(text as string) as object
+    kind = msBadgeKind(text)
+    if left(text, 7) = "Not on " then kind = "request"
+    if kind = "request" then return {fill: "0x3B9BFF33", ink: "0x8CC4FFFF"}
+    if kind = "requested" then return {fill: "0xFFB02033", ink: "0xFFC24DFF"}
+    if kind = "playlist" then return {fill: "0x0FB5AE33", ink: "0x5FE0D9FF"}
+    if kind = "downloading" then return {fill: "0x8B5CF633", ink: "0xC4B0FFFF"}
+    if kind = "available" then return {fill: "0x22A86133", ink: "0x5BE39AFF"}
+    return {fill: "0xE8F3FA33", ink: "0xE8F3FAFF"}
 end function
 
 ' "Downloading 31%" while the request server is fetching the title, else "".
@@ -330,6 +357,9 @@ function msPlexCard(item as object, server as object) as object
     end if
     card = msCard(values)
     if item.duration > 0 and item.viewOffset > 0 then card.progress = item.viewOffset / item.duration
+    ' What Continue Watching's menu plays: this movie or episode, from where it stopped.
+    card.playKey = item.ratingKey
+    card.playOffset = item.viewOffset
     return card
 end function
 

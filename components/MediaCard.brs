@@ -19,7 +19,7 @@ sub showCard()
     for each id in ["actionPlate", "actionLabel"]
         m.top.findNode(id).visible = action
     end for
-    for each id in ["back", "placeholder", "poster", "title", "subtitle"]
+    for each id in ["back", "placeholder", "poster", "title", "subtitle", "ring", "cornerTl", "cornerTr", "cornerBl", "cornerBr"]
         m.top.findNode(id).visible = not action
     end for
     if action
@@ -32,7 +32,7 @@ sub showCard()
         end if
         m.top.findNode("actionPlate").color = plate
         m.top.findNode("actionLabel").color = ink
-        for each id in ["badge", "badgeFill", "ratingFill", "rating", "progressTrack", "progressFill", "logoPlate", "logo", "shade", "shadeLow", "artName"]
+        for each id in ["badge", "badgeFill", "ratingFill", "rating", "progressTrack", "progressFill", "logoPlate", "logo", "shade", "shadeLow", "artName", "ring", "cornerTl", "cornerTr", "cornerBl", "cornerBr"]
             m.top.findNode(id).visible = false
         end for
         return
@@ -73,24 +73,41 @@ sub showCard()
     m.badgeFill.visible = shown
     if shown
         m.badge.text = card.badge
-        m.badgeFill.width = m.badge.localBoundingRect().width + 16
-        ' Top right, as on the other AerioTV apps.
-        m.badgeFill.translation = [212 - m.badgeFill.width, 8]
-        m.badge.translation = [220 - m.badgeFill.width, 8]
-        ' A collection's "This season" tag stays top left, clear of its emoji corner.
+        m.badge.width = 0
+        width = m.badge.localBoundingRect().width + 28
+        if width > 200 then width = 200
+        m.badgeFill.width = width
+        ' A pill, top right, in the other AerioTV apps' badge colors.
+        m.badgeFill.radius = 14
+        m.badgeFill.translation = [210 - width, 10]
+        m.badge.translation = [224 - width, 10]
+        m.badge.width = width - 28
+        tone = msPosterBadge(card.badge)
+        ' A collection's "This season" tag: amber on dark, top left.
         if card.kind = "collection"
-            m.badgeFill.translation = [8, 8]
-            m.badge.translation = [16, 8]
+            m.badgeFill.radius = 10
+            m.badgeFill.translation = [10, 10]
+            m.badge.translation = [24, 10]
+            tone = {fill: "0x00000073", ink: "0xFFC24DFF"}
         end if
-        m.badgeFill.color = msBadgeColor(card.badge)
-        m.badge.color = "0x06121EFF"
-        if card.badge = "Downloading" then m.badge.color = "0xFFFFFFFF"
+        m.badgeFill.color = tone.fill
+        m.badge.color = tone.ink
     end if
     rating = msRatingText(card.rating)
     if card.kind = "brand" or card.kind = "collection" then rating = ""
     m.top.findNode("rating").visible = rating <> ""
     m.top.findNode("ratingFill").visible = rating <> ""
-    if rating <> "" then m.top.findNode("rating").text = "★ " + rating
+    if rating <> ""
+        label = m.top.findNode("rating")
+        label.width = 0
+        label.text = rating
+        fill = m.top.findNode("ratingFill")
+        fill.width = label.localBoundingRect().width + 16
+        if fill.width < 44 then fill.width = 44
+        fill.translation = [214 - fill.width, 296]
+        label.width = fill.width
+        label.translation = fill.translation
+    end if
     progress = card.progress > 0
     m.top.findNode("progressTrack").visible = progress
     m.top.findNode("progressFill").visible = progress
@@ -98,7 +115,8 @@ sub showCard()
 end sub
 
 sub showFocus()
-    scale = 1.0 + 0.06 * m.top.focusPercent
+    m.top.findNode("ring").opacity = m.top.focusPercent
+    scale = 1.0 + 0.08 * m.top.focusPercent
     m.top.scaleRotateCenter = [110, 165]
     m.top.scale = [scale, scale]
 end sub

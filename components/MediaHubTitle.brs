@@ -5,7 +5,7 @@
 
 sub initTitlePage()
     if m.titlePage <> invalid then return
-    for each id in ["titlePage", "titleBody", "heroArt", "heroPoster", "heroTitle", "heroMeta", "heroText", "buttons", "titleNote", "seasonPills", "episodeRow", "castTitle", "castRow", "facts", "relatedTitle", "relatedRow", "titleCredit"]
+    for each id in ["titlePage", "titleBody", "heroArt", "heroPoster", "heroTitle", "heroMeta", "heroRating", "heroText", "buttons", "titleNote", "seasonPills", "episodeRow", "castTitle", "castRow", "facts", "relatedTitle", "relatedRow", "titleCredit"]
         m[id] = m.top.findNode(id)
     end for
     m.buttons.observeField("selection", "onButton")
@@ -38,7 +38,7 @@ sub openTitle(card as object, fromTitle = false as boolean)
     m.heroArt.uri = ""
     m.heroPoster.visible = false
     m.heroTitle.text = card.title
-    m.heroMeta.text = msTitleMeta(card.year, 0, [], card.rating)
+    drawMeta(card.year, 0, [], card.rating)
     m.heroText.text = card.overview
     drawBadges(msPageBadges(card), "heroBadges")
     m.titleNote.text = ""
@@ -69,15 +69,10 @@ sub onTitle(result as object)
     m.details = details
     rating = details.rating
     if rating <= 0 then rating = card.rating
-    m.heroMeta.text = msTitleMeta(card.year, details.minutes, details.genres, rating)
+    drawMeta(card.year, details.minutes, details.genres, rating)
     if card.overview <> "" then m.heroText.text = card.overview
-    if details.backdrop <> ""
-        m.heroArt.uri = details.backdrop
-    else if card.poster <> ""
-        ' No backdrop: the poster stands at the right of the hero instead.
-        m.heroPoster.uri = card.poster
-        m.heroPoster.visible = true
-    end if
+    ' The backdrop, or the plain hero color without one: the other AerioTV apps show no poster here.
+    if details.backdrop <> "" then m.heroArt.uri = details.backdrop
     drawTitleButtons()
     drawSections()
 end sub
@@ -109,17 +104,21 @@ sub drawTitleButtons()
             items.push({id: "next", label: msPlayLabel("Plex", e.viewOffset, e.duration, e.season, e.episode)})
         end if
     end if
-    if items.count() > 0 then items[0].kind = "primary"
+    ' The other AerioTV apps' order: the plays, the first one filled; with nothing to play, the request
+    ' takes that place. Then the status pill, Watchlist, the request, and More.
+    request = ""
     status = msStatusCard(card)
-    if status <> invalid
-        items.push({id: "", label: status.title, note: status.note, percent: status.percent, kind: "status"})
-    else
-        label = msRequestLabel(card, result.seasons)
-        if label <> "" and requestsOn() then items.push({id: "request", label: label, kind: "request"})
+    if status = invalid and requestsOn() then request = msRequestLabel(card, result.seasons)
+    if items.count() = 0 and request <> ""
+        items.push({id: "request", label: request})
+        request = ""
     end if
+    if items.count() > 0 then items[0].kind = "primary"
+    if status <> invalid then items.push({id: "", label: status.title, note: status.note, percent: status.percent, kind: "status"})
     label = "Watchlist"
     if onWatchlist(card) then label = "On Watchlist"
     items.push({id: "watchlist", label: label})
+    if request <> "" then items.push({id: "request", label: request, kind: "request"})
     if moreItems().count() > 0 then items.push({id: "more", label: "More"})
     for each item in items
         if item.kind = invalid then item.kind = "normal"
@@ -365,70 +364,93 @@ sub drawFacts(facts as object)
         m.facts.removeChildIndex(0)
     end while
     for i = 0 to facts.count() - 1
-        x = (i mod 3) * 560
-        y = (i \ 3) * 84
+        ' Two columns, row by row; the label in small capitals over its value.
+        x = (i mod 2) * 824
+        y = 46 + (i \ 2) * 74
         label = m.facts.createChild("Label")
         label.translation = [x, y]
-        label.width = 540
-        label.text = facts[i].label
-        label.color = "0x9EB5C9FF"
-        label.font = "font:SmallestSystemFont"
+        label.width = 784
+        label.text = ucase(facts[i].label)
+        label.color = "0x6F8296FF"
+        labelFont = CreateObject("roSGNode", "Font")
+        labelFont.uri = "font:BoldSystemFontFile"
+        labelFont.size = 16
+        label.font = labelFont
         value = m.facts.createChild("Label")
-        value.translation = [x, y + 30]
-        value.width = 540
+        value.translation = [x, y + 24]
+        value.width = 784
         value.text = facts[i].value
-        value.color = "0xE8F3FAFF"
-        value.font = "font:SmallSystemFont"
+        value.color = "0x9EB5C9FF"
+        valueFont = CreateObject("roSGNode", "Font")
+        valueFont.uri = "font:SystemFontFile"
+        valueFont.size = 24
+        value.font = valueFont
     end for
+    if facts.count() > 0
+        header = m.facts.createChild("Label")
+        header.text = "Details"
+        header.color = "0xE8F3FAFF"
+        headerFont = CreateObject("roSGNode", "Font")
+        headerFont.uri = "font:BoldSystemFontFile"
+        headerFont.size = 28
+        header.font = headerFont
+    end if
     m.facts.visible = facts.count() > 0
-    m.factRows = (facts.count() + 2) \ 3
+    m.factRows = (facts.count() + 1) \ 2
 end sub
 
 ' Stacks the visible sections under the buttons and notes where each focus stop sits.
 sub layoutTitle()
     y = 572 + m.buttons.bottom + 14
-    m.titleNote.translation = [150, y]
+    m.titleNote.translation = [136, y]
     if m.titleNote.text <> "" then y += 50
-    y += 24
+    y += 28
     m.titleStops = ["buttons"]
     m.stopTops = [0]
     if m.seasonPills.visible
-        m.seasonPills.translation = [150, y]
+        m.seasonPills.translation = [136, y]
         m.titleStops.push("seasonPills")
         m.stopTops.push(y)
-        y += 72
+        y += 64
     end if
     if m.episodeRow.visible
-        m.episodeRow.translation = [150, y]
-        if not m.seasonPills.visible
-            m.titleStops.push("episodeRow")
-            m.stopTops.push(y)
-        else
-            m.titleStops.push("episodeRow")
-            m.stopTops.push(y - 72)
-        end if
-        y += 320
+        m.episodeRow.translation = [136, y]
+        m.titleStops.push("episodeRow")
+        if m.seasonPills.visible then m.stopTops.push(y - 64) else m.stopTops.push(y)
+        y += 262 + 36
     end if
     if m.castRow.visible
-        m.castTitle.translation = [150, y]
-        m.castRow.translation = [150, y + 52]
+        m.castTitle.translation = [136, y]
+        m.castRow.translation = [136, y + 54]
         m.titleStops.push("castRow")
         m.stopTops.push(y)
-        y += 52 + 280
+        y += 54 + 392 + 32
     end if
     if m.facts.visible
-        m.facts.translation = [150, y]
-        y += m.factRows * 84 + 24
+        m.facts.translation = [136, y]
+        y += 46 + m.factRows * 74 + 32
     end if
     if m.relatedRow.visible
-        m.relatedTitle.translation = [150, y]
-        m.relatedRow.translation = [150, y + 52]
+        m.relatedTitle.translation = [136, y]
+        m.relatedRow.translation = [136, y + 54]
         m.titleStops.push("relatedRow")
         m.stopTops.push(y)
-        y += 52 + 410
+        y += 54 + 402 + 36
     end if
-    m.titleCredit.translation = [150, y]
+    m.titleCredit.translation = [136, y]
     if m.stopAt >= m.titleStops.count() then m.stopAt = 0
+end sub
+
+' "2021 · 2h 35m · Science Fiction" and then "· ★ 7.9" in the accent, as on the other AerioTV apps.
+sub drawMeta(year as integer, minutes as integer, genres as object, rating as dynamic)
+    meta = msTitleMeta(year, minutes, genres, invalid)
+    stars = msRatingText(rating)
+    m.heroMeta.text = meta
+    m.heroRating.text = ""
+    if stars = "" then return
+    m.heroRating.text = "★ " + stars
+    if meta <> "" then m.heroMeta.text = meta + " · "
+    m.heroRating.translation = [136 + m.heroMeta.localBoundingRect().width, 288]
 end sub
 
 sub focusStop(index as integer)
@@ -538,7 +560,7 @@ sub play(ratingKey as string, start as integer)
             if slot = "home" then m.homeAge.delete(m.kind)
         end if
     end for
-    dismissReady(m.card)
+    if m.card <> invalid then dismissReady(m.card)
     m.buttons.active = false
     m.player.visible = true
     m.player.request = {ratingKey: ratingKey, start: start}
@@ -554,5 +576,10 @@ sub onPlayerClosed()
         stack = m.titleStack
         openTitle(m.card)
         m.titleStack = stack
+    else if m.view = "browse"
+        ' Played from a For You card's menu: the shelves move on, and focus goes back to them.
+        m.homeRows = {}
+        if m.sub = "foryou" then askForHome()
+        focusContent()
     end if
 end sub
