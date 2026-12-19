@@ -12,6 +12,14 @@ sub main()
     if order[0].uri <> "http://s" then stop
     if msProbeOrder([own, own, own], "", 4).count() <> 4 then stop
     if msCleanTitle("EN - The Thing (1982) [4K]") <> "thething" then stop
+    ' A playlist title without a year takes the one in its name.
+    if msPlaylistYear(0, "'Tis the Season for Setups (2026)") <> 2026 or msPlaylistYear(2019, "X (2026)") <> 2019 then stop
+    if msPlaylistYear(invalid, "Setups") <> 0 or msPlaylistYear(0, "Room 1408") <> 0 then stop
+    ' The library merge then lists the Plex and playlist copies once, as Plex + Playlist.
+    merge = {seen: {}, sources: [{buffer: [msCard({kind: "movie", title: "'Tis the Season for Setups", year: 2026, ratingKey: "19702", key: "plex:19702"})], done: true}, {buffer: [msCard({kind: "movie", title: "'Tis the Season for Setups (2026)", year: msPlaylistYear(0, "'Tis the Season for Setups (2026)"), playlistId: "117373", key: "playlist:117373"})], done: true}]}
+    merged = []
+    msMergeStep(merge, merged)
+    if merged.count() <> 1 or merged[0].badge <> "Plex + Playlist" then stop
     if not msSameTitle({tmdbId: "", title: "Up", year: 2009}, {tmdbId: "1", title: "UP (2009)", year: 2009}) then stop
     if msSameTitle({tmdbId: "", title: "The Thing", year: 1982}, {tmdbId: "", title: "The Thing", year: 2011}) then stop
     two = [{title: "Dune", year: 2021, tmdbId: ""}, {title: "Dune", year: 2021, tmdbId: "11"}]
