@@ -333,8 +333,8 @@ end sub
 
 sub titleTests()
     ' The meta line: year, runtime, first genre, then the rating.
-    if msTitleMeta(2021, 155, ["Science Fiction", "Drama"], 7.94) <> "2021 · 2h 35m · Science Fiction  ★ 7.9" then stop
-    if msTitleMeta(0, 45, [], 0) <> "45m" or msTitleMeta(1999, 0, [], 8) <> "1999  ★ 8.0" then stop
+    if msTitleMeta(2021, 155, ["Science Fiction", "Drama"], 7.94) <> "2021 · 2h 35m · Science Fiction · ★ 7.9" then stop
+    if msTitleMeta(0, 45, [], 0) <> "45m" or msTitleMeta(1999, 0, [], 8) <> "1999 · ★ 8.0" then stop
     if msRuntimeText(120) <> "2h" or msRuntimeText(0) <> "" then stop
     if msDateText("2021-10-22") <> "Oct 22, 2021" or msDateText("2021-03-03T00:00:00Z") <> "Mar 3, 2021" or msDateText("soon") <> "" then stop
     ' Play labels.
@@ -366,12 +366,17 @@ sub titleTests()
     for each fact in facts
         labels.push(fact.label)
     end for
-    if labels.join(",") <> "Genre,Released,Runtime,Director,Cast,Country" then stop
+    if labels.join(",") <> "Genre,Released,Runtime,Director,Country" then stop
     if facts[1].value <> "Jul 15, 2010" or facts[2].value <> "2h 28m" then stop
     show = msEmptyDetails()
     show.seasons = 3
     show.episodes = 24
     if msFacts(show, "series")[0].value <> "3 seasons, 24 episodes" then stop
+    ' A bare year is not shown as Released.
+    yearOnly = msEmptyDetails()
+    yearOnly.released = "2010"
+    if msFacts(yearOnly, "movie").count() <> 0 then stop
+    if msNextAirText({season: 2, episode: 5, airDate: "2026-12-18"}, "2026-12-18T10:00:00Z") <> "Next episode (S2 E5) today" then stop
     ' The next episode's air date, and the strip's lines.
     if msNextAirText({season: 2, episode: 5, airDate: "2026-12-19"}, "2026-12-18T10:00:00Z") <> "Next episode (S2 E5) tomorrow" then stop
     if msNextAirText({season: 2, episode: 5, airDate: "2027-01-03"}, "2026-12-18") <> "Next episode (S2 E5) on Jan 3, 2027" then stop
@@ -392,7 +397,15 @@ sub forYouTests()
     if msRequestNote(2, msCard({tmdbId: "1", status: 5, ratingKey: "4"})) <> "Ready" then stop
     if msRequestNote(2, msCard({tmdbId: "1", status: 2})) <> "Searching" then stop
     if msNewTag("season") <> "New Season" or msNewTag("episode") <> "New Episodes" or msNewTag("movie") <> "New" then stop
-    if msBadgeColor("New Season") <> "0x1AC4D8FF" then stop
+    if msBadgeColor("New Season") <> "0x22A861FF" then stop
+    ' Poster pills and title page tints in the other AerioTV apps' colors.
+    if msPosterBadge("Requested").ink <> "0x231600FF" or msPosterBadge("In Playlist").fill <> "0x0FB5AEFF" then stop
+    if msPosterBadge("Downloading 40%").fill <> "0x8B5CF6FF" or msPosterBadge("Plex + Playlist").fill <> "0x22A861FF" then stop
+    if msPosterBadge("Searching").fill <> "0x202733E6" or msPosterBadge("Ready").fill <> "0x22A861FF" then stop
+    if msDetailBadge("Not on Plex yet").ink <> "0x8CC4FFFF" or msDetailBadge("On Plex").fill <> "0x22A86133" then stop
+    if msShelfCards("Continue Watching", [msCard({badge: "On Plex", rating: 7.0})])[0].badge <> "" then stop
+    if msShelfCards("New in Your Library", [msCard({badge: "New", rating: 7.0})])[0].rating <> 0 then stop
+    if msShelfCards("Trending Movies", [msCard({badge: "Request", rating: 7.0})])[0].badge <> "Request" then stop
     ' Turns, no repeats, a limit.
     a = [msCard({tmdbId: "1"}), msCard({tmdbId: "2"}), msCard({tmdbId: "3"})]
     b = [msCard({tmdbId: "9"}), msCard({tmdbId: "2"})]
@@ -427,7 +440,7 @@ sub searchTests()
     cards = msPersonCards(credits, "movie", 20)
     if cards.count() <> 2 or cards[0].title <> "Cast Away" then stop
     if msPersonCards(credits, "series", 20).count() <> 1 then stop
-    if msBadgeColor("This season") <> "0xFFB020FF" then stop
+    if msBadgeColor("This season") <> "0x202733E6" then stop
 end sub
 
 sub settingsTests()

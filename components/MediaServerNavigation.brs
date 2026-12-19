@@ -33,6 +33,7 @@ function openMediaHub(kind as string, open as string) as boolean
         m.mediaHub.observeField("exitRequested", "onMediaHubExit")
         m.mediaHub.observeField("playlistRequested", "onMediaPlaylist")
         m.mediaHub.observeField("watchlistRemoved", "onMediaWatchlistRemoved")
+        m.mediaHub.observeField("progressCleared", "onMediaProgressCleared")
         m.mediaHub.observeField("notice", "onMediaNotice")
     end if
     connection = connectionStoreEntry(m.connectionStore, m.selectedConnectionId)
@@ -84,9 +85,9 @@ sub onMediaPlaylist(event as object)
     if m.page <> "library" or selected.id = "" then return
     connection = connectionStoreEntry(m.connectionStore, m.selectedConnectionId)
     if connection <> invalid and connection.provider = "xtream"
-        m.vod.searchSelection = {direct: true, accountScope: m.accountIdentity, kind: selected.kind, id: selected.id, query: selected.query, play: selected.play = true}
+        m.vod.searchSelection = {direct: true, accountScope: m.accountIdentity, kind: selected.kind, id: selected.id, query: selected.query, play: selected.play = true, restart: selected.restart = true}
     else
-        m.vod.searchSelection = {accountScope: normalizeBaseUrl(m.baseUrl) + "|" + m.serverAccountId, kind: selected.kind, id: selected.id, query: selected.query, play: selected.play = true}
+        m.vod.searchSelection = {accountScope: normalizeBaseUrl(m.baseUrl) + "|" + m.serverAccountId, kind: selected.kind, id: selected.id, query: selected.query, play: selected.play = true, restart: selected.restart = true}
     end if
 end sub
 
@@ -96,6 +97,11 @@ function reopenMediaHub() as boolean
     if kind = invalid then return false
     return openMediaHub(kind, "back")
 end function
+
+' Remove from Continue Watching on a playlist title: its resume point goes.
+sub onMediaProgressCleared(event as object)
+    saveVodChange(event.getData(), {position: 0})
+end sub
 
 sub onMediaWatchlistRemoved(event as object)
     saveVodChange(event.getData(), {watchlist: false})

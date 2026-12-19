@@ -12,11 +12,11 @@ sub showEpisode()
     progress = e.viewOffset > 0 and e.duration > 0
     m.top.findNode("track").visible = progress
     m.top.findNode("fill").visible = progress
-    if progress then m.top.findNode("fill").width = 400 * e.viewOffset / e.duration
+    if progress then m.top.findNode("fill").width = 360 * e.viewOffset / e.duration
 end sub
 
 sub showFocus()
-    scale = 1.0 + 0.05 * m.top.focusPercent
-    m.top.scaleRotateCenter = [200, 112]
+    scale = 1.0 + 0.08 * m.top.focusPercent
+    m.top.scaleRotateCenter = [180, 101]
     m.top.scale = [scale, scale]
 end sub

@@ -253,6 +253,8 @@ function msPlaylistProgressCards(progress as dynamic, kind as string) as object
         if card <> invalid and seen[card.key] = invalid and msNumber(entry.duration) > 0
             seen[card.key] = true
             card.progress = msNumber(entry.position) / msNumber(entry.duration)
+            ' The saved title behind the card, so Remove from Continue Watching can clear it.
+            card.vodKey = msText(entry.key)
             card.badge = "In Playlist"
             out.push(card)
         end if
@@ -465,4 +467,19 @@ function msPlexEpisode(items as object, season as integer, episode as integer) a
         if item.season = season and item.episode = episode then return item
     end for
     return invalid
+end function
+
+' What a For You shelf's posters carry, as on the other AerioTV apps: Continue Watching shows its
+' progress bar alone; Ready to Watch no badge; New in Your Library its New tag but no rating.
+function msShelfCards(title as string, cards as object) as object
+    if title <> "Continue Watching" and title <> "Ready to Watch" and title <> "New in Your Library" then return cards
+    out = []
+    for each card in cards
+        copy = {}
+        copy.append(card)
+        if title <> "Ready to Watch" then copy.rating = 0.0
+        if title <> "New in Your Library" then copy.badge = ""
+        out.push(copy)
+    end for
+    return out
 end function

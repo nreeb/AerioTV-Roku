@@ -5,6 +5,11 @@ sub init()
     for each id in ["kinds", "subs", "rows", "grid", "page", "pageTitle", "pagePoster", "pageMeta", "pageText", "actions", "pageNote", "status", "player", "pinClock"]
         m[id] = m.top.findNode(id)
     end for
+    ' Shelf titles as on the other AerioTV apps: small and bold.
+    shelfFont = CreateObject("roSGNode", "Font")
+    shelfFont.uri = "font:BoldSystemFontFile"
+    shelfFont.size = 24
+    m.rows.rowLabelFont = shelfFont
     m.kinds.observeField("selection", "onKind")
     m.kinds.observeField("exitRequested", "onKindsExit")
     m.subs.observeField("selection", "onSub")
@@ -263,10 +268,20 @@ sub showForYou()
 end sub
 
 ' With rows already up, the answer replaces them whole rather than filling in piece by piece.
+' This Roku's playlist titles in progress, less those removed from Continue Watching since the
+' hub opened.
+function playlistProgress() as object
+    out = []
+    for each entry in msArray(m.top.config.progress)
+        if m.clearedProgress = invalid or m.clearedProgress[msText(entry.key)] = invalid then out.push(entry)
+    end for
+    return out
+end function
+
 sub askForHome()
     m.homeAge[m.kind] = CreateObject("roTimespan")
     m.quietHome = m.homeRows[m.kind] <> invalid
-    runTask("home", {op: "home", kind: m.kind, saved: m.saved, matchCache: m.matchCache, progress: msArray(m.top.config.progress)})
+    runTask("home", {op: "home", kind: m.kind, saved: m.saved, matchCache: m.matchCache, progress: playlistProgress()})
 end sub
 
 ' What is on screen is asked for again each minute, so new titles get marked.
@@ -337,8 +352,8 @@ end sub
 sub drawTiles()
     if m.art = invalid then m.art = msArtCacheRead()
     ' For You's prompt row may have left its own sizes.
-    m.rows.rowItemSize = [[220, 392]]
-    m.rows.rowHeights = [450]
+    m.rows.rowItemSize = [[220, 402]]
+    m.rows.rowHeights = [460]
     content = CreateObject("roSGNode", "ContentNode")
     m.shownRows = []
     m.shownTitles = []
@@ -437,8 +452,8 @@ sub drawRows()
             sizes.push([300, 84])
             heights.push(170)
         else
-            sizes.push([220, 392])
-            heights.push(450)
+            sizes.push([220, 402])
+            heights.push(460)
         end if
     end for
     if sizes.count() > 0
@@ -739,27 +754,32 @@ sub openCard(card as object)
     openTitle(card)
 end sub
 
-' Pills in the poster colors: where it plays from, then how a request stands.
+' The title page's badges, as on the other AerioTV apps: where it plays from, then how a request
+' stands, each in its hue at a fifth behind lighter text of the same hue.
 sub drawBadges(badges as object, rowId = "pageBadges" as string)
     row = m.top.findNode(rowId)
     while row.getChildCount() > 0
         row.removeChildIndex(0)
     end while
     for each text in badges
-        ink = msBadgeColor(text)
-        if left(text, 7) = "Not on " then ink = msBadgeColor("Request")
+        tone = msDetailBadge(text)
         pill = row.createChild("Group")
         label = CreateObject("roSGNode", "Label")
-        label.font = "font:SmallestBoldSystemFont"
+        font = CreateObject("roSGNode", "Font")
+        font.uri = "font:BoldSystemFontFile"
+        font.size = 20
+        label.font = font
         label.text = text
-        label.color = ink
-        width = label.boundingRect().width + 32
-        fill = pill.createChild("Rectangle")
+        label.color = tone.ink
+        label.height = 36
+        label.vertAlign = "center"
+        width = label.localBoundingRect().width + 32
+        fill = pill.createChild("AerioSurface")
         fill.width = width
-        fill.height = 40
-        ' The same hue, faint, behind ink at full strength.
-        fill.color = left(ink, 8) + "40"
-        label.translation = [16, 6]
+        fill.height = 36
+        fill.radius = 12
+        fill.color = tone.fill
+        label.translation = [16, 0]
         pill.appendChild(label)
     end for
 end sub
@@ -828,8 +848,21 @@ sub openCardOptions()
     if onWatchlist(card) then watch = "Remove from Watchlist"
     items = [{label: "Details", id: "details", card: card}]
     if shelf = "Continue Watching"
+        ' As on the other AerioTV apps: play or resume, start over, Watchlist, then remove.
+        going = msNumber(card.progress) > 0
+        if msText(card.playKey) <> ""
+            if going then items.push({label: "Resume from Plex", id: "playPlex", card: card}) else items.push({label: "Play from Plex", id: "playPlex", card: card})
+            if going then items.push({label: "Play from Beginning on Plex", id: "restartPlex", card: card})
+        else if msText(card.playlistId) <> ""
+            if going then items.push({label: "Resume from Playlist", id: "playPlaylist", card: card}) else items.push({label: "Play from Playlist", id: "playPlaylist", card: card})
+            if going then items.push({label: "Play from Beginning in Playlist", id: "restartPlaylist", card: card})
+        end if
         items.push({label: watch, id: "watchlist", card: card})
-        if card.ratingKey <> "" then items.push({label: "Remove from Continue Watching", id: "removeContinue", card: card})
+        if msText(card.playKey) <> ""
+            items.push({label: "Remove from Continue Watching", id: "removeContinue", card: card})
+        else if msText(card.vodKey) <> ""
+            items.push({label: "Remove from Continue Watching", id: "clearProgress", card: card})
+        end if
     else if shelf = "Watchlist"
         items.push({label: "Hide", id: "hide", card: card})
         items.push({label: "Remove from Watchlist", id: "watchlist", card: card})

@@ -7,3 +7,10 @@ sub showPerson()
     m.top.findNode("name").text = person.name
     m.top.findNode("role").text = person.role
 end sub
+
+sub showFocus()
+    m.top.findNode("ring").opacity = m.top.focusPercent
+    scale = 1.0 + 0.08 * m.top.focusPercent
+    m.top.scaleRotateCenter = [110, 165]
+    m.top.scale = [scale, scale]
+end sub

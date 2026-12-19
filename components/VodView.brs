@@ -21,6 +21,7 @@ sub init()
     m.pendingShelfNext = invalid
     m.fromUnifiedSearch = false
     m.playWhenReady = false
+    m.playFromStart = false
     m.failure = ""
     m.bypassCache = false
     background = uiRect(m.top, 0, 0, 1920, 1080, "0x0A1628FF")
@@ -178,6 +179,8 @@ sub openUnifiedSearchResult()
     m.fromUnifiedSearch = true
     ' "Play from Playlist" on a media page: the title starts once its page is ready.
     m.playWhenReady = selected.play = true
+    ' "Play from Beginning in Playlist" plays from the start even where there is a resume point.
+    m.playFromStart = selected.restart = true
     m.shelf = "catalog"
     if xtream then m.shelf = "categories"
     m.query = left(textValue(selected.query), 120)
@@ -407,6 +410,8 @@ sub onVodLoaded(event as object)
             first = m.detailActions[0]
             ' A show first looks up its next episode, then comes back here to play it.
             if first <> "seriesTarget" then m.playWhenReady = false
+            if first = "resume" and m.playFromStart = true then first = "play"
+            m.playFromStart = false
             if first = "seriesTarget" or first = "play" or first = "resume" then runDetailAction(first)
         end if
         return
