@@ -73,13 +73,12 @@ function msLibraryEmpty(kind as string, query as string, pickName as string) as 
     return "No Movies"
 end function
 
-' Where a title plays from is shown only while searching or narrowed down; a plain grid shows only
-' a download on its way.
-function msLibraryBadge(card as object, narrowed as boolean) as string
-    if narrowed then return msText(card.badge)
+' A Library poster's badge, the same on every screen as on the other AerioTV apps: a download on
+' its way, else where the title plays from or how its request stands.
+function msLibraryBadge(card as object) as string
     tag = msDownloadTag(card)
     if tag <> "" then return tag
-    return ""
+    return msText(card.badge)
 end function
 
 ' The Browse by menu: holiday collections first, the one in season tagged, then the studios; for
@@ -469,16 +468,15 @@ function msPlexEpisode(items as object, season as integer, episode as integer) a
     return invalid
 end function
 
-' What a For You shelf's posters carry, as on the other AerioTV apps: Continue Watching shows its
-' progress bar alone; Ready to Watch no badge; New in Your Library its New tag but no rating.
+' What a For You shelf's posters carry, as on the other AerioTV apps: every poster keeps its badge;
+' Continue Watching and New in Your Library show no rating.
 function msShelfCards(title as string, cards as object) as object
-    if title <> "Continue Watching" and title <> "Ready to Watch" and title <> "New in Your Library" then return cards
+    if title <> "Continue Watching" and title <> "New in Your Library" then return cards
     out = []
     for each card in cards
         copy = {}
         copy.append(card)
-        if title <> "Ready to Watch" then copy.rating = 0.0
-        if title <> "New in Your Library" then copy.badge = ""
+        copy.rating = 0.0
         out.push(copy)
     end for
     return out

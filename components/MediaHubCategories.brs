@@ -19,7 +19,7 @@ function hiddenGroups() as object
     return msArray(msMap(m.store.hiddenGroups)[m.kind])
 end function
 
-' Searching, or narrowed to a group or a Browse by pick: the cards say where each title plays from.
+' Searching, or narrowed to a group or a Browse by pick.
 function libraryNarrowed() as boolean
     return m.query <> "" or m.listCard <> invalid or categoryNow() <> "" or hiddenShown()
 end function
