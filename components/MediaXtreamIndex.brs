@@ -10,7 +10,7 @@ function xtreamIndexRows(kind as string) as object
     if m.xtreamRows = invalid then m.xtreamRows = {}
     if m.xtreamRows[kind] <> invalid then return m.xtreamRows[kind]
     rows = []
-    stored = ParseJson(ReadAsciiFile(xtreamIndexPath(kind)))
+    stored = ParseJson(msReadFile(xtreamIndexPath(kind)))
     if type(stored) = "roAssociativeArray"
         if stored.scope = m.top.playlist.scope and type(stored.rows) = "roArray" then rows = stored.rows
     end if
@@ -52,7 +52,7 @@ function opXtreamIndex(request as object) as object
     if source = invalid or source.xtream <> true then return {ok: false}
     kind = request.kind
     now = CreateObject("roDateTime").asSeconds()
-    stored = ParseJson(ReadAsciiFile(xtreamIndexPath(kind)))
+    stored = ParseJson(msReadFile(xtreamIndexPath(kind)))
     if type(stored) = "roAssociativeArray"
         if stored.scope = source.scope and now - msNumber(stored.built) < 86400 then return {ok: true, changed: false}
     end if
@@ -104,7 +104,7 @@ function opXtreamIndex(request as object) as object
     for each entry in sorted
         rows.push(entry.row)
     end for
-    WriteAsciiFile(xtreamIndexPath(kind), FormatJson({scope: source.scope, built: now, rows: rows}))
+    msWriteFile(xtreamIndexPath(kind), FormatJson({scope: source.scope, built: now, rows: rows}))
     return {ok: true, changed: true}
 end function
 

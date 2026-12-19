@@ -17,7 +17,7 @@ end function
 
 sub showMediaSetupDialog(title as string, message as string, buttons as object)
     closeMediaSetupDialog()
-    dialog = CreateObject("roSGNode", "AerioDialog")
+    dialog = msNewNode("AerioDialog")
     dialog.title = title
     dialog.message = message
     dialog.buttons = buttons
@@ -85,7 +85,7 @@ sub runMediaSetupTask(request as object)
         m.msSetupTask.unobserveField("result")
         m.msSetupTask.cancelRequested = true
     end if
-    task = CreateObject("roSGNode", "MediaServerTask")
+    task = msNewNode("MediaServerTask")
     task.observeField("result", "onMediaSetupResult")
     task.request = request
     task.control = "RUN"
@@ -151,7 +151,7 @@ end sub
 
 sub startMediaSetupClock()
     if m.msSetupClock = invalid
-        m.msSetupClock = CreateObject("roSGNode", "Timer")
+        m.msSetupClock = msNewNode("Timer")
         m.msSetupClock.duration = 2
         m.msSetupClock.repeat = true
         m.msSetupClock.observeField("fire", "onMediaSetupTick")

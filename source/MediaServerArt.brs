@@ -121,7 +121,7 @@ end function
 ' ---- Cache: art for a studio or a holiday rarely changes, so it is kept on this Roku ----
 
 function msArtCacheRead() as object
-    section = CreateObject("roRegistrySection", "AerioTVBrowseArt")
+    section = msRegistrySection("AerioTVBrowseArt")
     out = {}
     for each key in section.getKeyList()
         out[key] = section.read(key)
@@ -130,7 +130,7 @@ function msArtCacheRead() as object
 end function
 
 sub msArtCacheWrite(key as string, url as string)
-    section = CreateObject("roRegistrySection", "AerioTVBrowseArt")
+    section = msRegistrySection("AerioTVBrowseArt")
     section.write(key, url)
     section.flush()
 end sub
