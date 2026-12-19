@@ -261,6 +261,26 @@ sub libraryTests()
     ' Plex watch state from playlist playback.
     if not msWatchedAt(90, 100) or msWatchedAt(89, 100) or msWatchedAt(10, 0) then stop
     if not msSameLength(7200, 7300) or msSameLength(7200, 7700) or not msSameLength(600, 700) or msSameLength(0, 600) then stop
+    ' Held reports: newest per title, fifty at most, dropped once Plex saw the title or after 30 days.
+    held = msPendingAdd([], {server: "s", key: "1", position: 10, at: 100})
+    held = msPendingAdd(held, {server: "s", key: "1", position: 20, at: 200})
+    held = msPendingAdd(held, {server: "s", key: "2", position: 5, at: 150})
+    if held.count() <> 2 or held[0].position <> 20 or msPendingWithout(held, "s", "2").count() <> 1 then stop
+    for i = 3 to 60
+        held = msPendingAdd(held, {server: "s", key: i.toStr(), at: 300})
+    end for
+    if held.count() <> 50 or held[49].key <> "60" then stop
+    if not msPendingStale({at: 100}, 101, 200) or msPendingStale({at: 100}, 99, 200) or not msPendingStale({at: 100}, 0, 100 + 31 * 86400) then stop
+    ' When this Roku last played each title, newest 200 kept.
+    seen = msSeenKeep({a: 5, b: 9}, "c", 50)
+    if seen.c <> 50 or seen.a <> 5 then stop
+    ' Plex's state wins only when newer: watched, or a position for a copy of the same length.
+    if msPlexMarkPatch({seenAt: 100, offset: 600, duration: 7200}, 100, 7200) <> invalid then stop
+    patch = msPlexMarkPatch({seenAt: 200, offset: 600, duration: 7200}, 100, 7250)
+    if patch.position <> 600 or patch.duration <> 7250 or patch.watched then stop
+    if msPlexMarkPatch({seenAt: 200, offset: 600, duration: 7200}, 100, 5400) <> invalid then stop
+    if not msPlexMarkPatch({seenAt: 200, offset: 0, viewCount: 1, duration: 7200}, 0, 0).watched then stop
+    if msPlexMarkPatch({seenAt: 200, offset: 0, viewCount: 0}, 0, 0) <> invalid then stop
     plexItems = [{title: "Dune", year: 1984, tmdbId: "841", ratingKey: "1"}, {title: "Dune", year: 2021, tmdbId: "438631", ratingKey: "2"}]
     if msPlexCopy(plexItems, "438631", "x", 0).ratingKey <> "2" then stop
     if msPlexCopy(plexItems, "", "EN - Dune (2021)", 2021).ratingKey <> "2" then stop
