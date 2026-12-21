@@ -21,6 +21,7 @@ sub runMediaRequest()
     if op = "seerrFind" then result = opSeerrFind(request)
     if op = "home" then result = opHome(request)
     if op = "library" then result = opLibrary(request)
+    if op = "letter" then result = opLetter(request)
     if op = "collection" then result = opCollection(request)
     if op = "categories" then result = opCategories(request)
     if op = "plexIndex" then result = opPlexIndex(request)
@@ -635,13 +636,23 @@ function opLibrary(request as object) as object
         playlist = m.top.playlist
         if playlist <> invalid and msText(playlist.baseUrl) <> "" then sources.push({id: "playlist", offset: 0, page: 1, done: false, buffer: [], category: category})
     end if
+    fillSources(request.kind, sources, sort)
+    return {ok: true, sources: sources, sort: sort, first: first, back: request.back = true}
+end function
+
+sub fillSources(kind as string, sources as object, sort as string)
     for each source in sources
         while not source.done and source.buffer.count() = 0 and not m.top.cancelRequested
-            if source.id = "playlist" then playlistBatch(request.kind, source, sort) else plexBatch(request.kind, source, sort)
+            if source.window = true
+                windowBatch(kind, source, sort)
+            else if source.id = "playlist"
+                playlistBatch(kind, source, sort)
+            else
+                plexBatch(kind, source, sort)
+            end if
         end while
     end for
-    return {ok: true, sources: sources, sort: sort, first: first}
-end function
+end sub
 
 sub plexBatch(kind as string, source as object, sort as string)
     number = "1"
@@ -694,12 +705,7 @@ sub playlistBatch(kind as string, source as object, sort = "titleAsc" as string)
         source.buffer = batch
         return
     end if
-    m.base = normalizeBaseUrl(m.top.playlist.baseUrl)
-    m.key = m.top.playlist.apiKey
-    m.clock = CreateObject("roTimespan")
-    m.deadlineMs = 20000
-    m.timeout = 10000
-    m.maxResponseBytes = 4194304
+    readyPlaylist()
     if sort = "yearDesc" or sort = "yearAsc"
         playlistYears(kind, source, sort)
     else if sort = "ratingDesc"
@@ -710,6 +716,15 @@ sub playlistBatch(kind as string, source as object, sort = "titleAsc" as string)
         source.buffer = playlistPage(kind, source, 60, ordering)
         source.done = not m.more
     end if
+end sub
+
+sub readyPlaylist()
+    m.base = normalizeBaseUrl(m.top.playlist.baseUrl)
+    m.key = m.top.playlist.apiKey
+    m.clock = CreateObject("roTimespan")
+    m.deadlineMs = 20000
+    m.timeout = 10000
+    m.maxResponseBytes = 4194304
 end sub
 
 ' One page of the playlist. A page that did not answer ends the source and marks it partial.
