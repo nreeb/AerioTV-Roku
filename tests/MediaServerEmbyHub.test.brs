@@ -110,6 +110,13 @@ sub sectionTests()
     resetHub(embyStore())
     tEqual(embySettingLines(m.store), ["", "Emby", "Signed in as alex", "Home Emby · Home network"], "who and where")
     tEqual(labels(embySettingActions(m.store)), ["Sign Out of Emby", "Reconnect to Emby", "Change Emby Server"], "its buttons")
+    ' The per-profile setting names every server only while Emby is signed in.
+    tEqual([msSeparateLabel({plexToken: "t"}, true), msSeparateLabel({plexToken: ""}, false)], ["Separate Plex account for each profile: On", "Separate Plex account for each profile: Off"], "without Emby it reads as it did")
+    for each token in ["t", ""]
+        store = embyStore()
+        store.plexToken = token
+        tEqual([msSeparateLabel(store, true), msSeparateLabel(store, false)], ["Separate media server account for each profile: On", "Separate media server account for each profile: Off"], "with Emby, with Plex or without")
+    end for
     named = []
     for each label in ["Sign Out", "Reconnect", "Choose Server", "Change Server", "Other"]
         named.push(plexActionLabel(m.store, label))

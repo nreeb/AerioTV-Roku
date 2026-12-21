@@ -538,12 +538,8 @@ sub play(ratingKey as string, start as integer)
     ' A For You refresh still running reads whole libraries, and Browse art reads TMDB;
     ' both wait until playback ends.
     for each slot in ["home", "art"]
-        task = m.tasks[slot]
-        if task <> invalid
-            task.unobserveField("result")
-            task.unobserveField("partial")
-            task.cancelRequested = true
-            m.tasks.delete(slot)
+        if m.tasks[slot] <> invalid
+            stopTask(slot)
             if slot = "home" then m.homeAge.delete(m.kind)
         end if
     end for

@@ -96,18 +96,25 @@ sub cancelTasks()
     m.tasks = {}
 end sub
 
+' Stops a slot's task. A For You read stopped before it answered leaves some of its rows behind; it
+' does not count as read, so coming back to that tab asks again.
+sub stopTask(slot as string)
+    task = m.tasks[slot]
+    if task = invalid then return
+    task.unobserveField("result")
+    task.unobserveField("partial")
+    task.cancelRequested = true
+    if slot = "home" and m.homeAsking = true then m.homeAge.delete(task.request.kind)
+    m.tasks.delete(slot)
+end sub
+
 ' One task per slot: a newer request replaces the older one.
 sub runTask(slot as string, request as object)
-    old = m.tasks[slot]
-    if old <> invalid
-        old.unobserveField("result")
-        old.unobserveField("partial")
-        old.cancelRequested = true
-    end if
+    stopTask(slot)
     m.generation++
     request.token = slot + ":" + m.generation.toStr()
     request.role = msText(m.top.config.role)
-    task = CreateObject("roSGNode", "MediaServerTask")
+    task = msNewNode("MediaServerTask")
     tagTaskForCurrentUser(task)
     task.request = request
     task.playlist = playlistSource()
@@ -181,6 +188,7 @@ sub onTaskResult(event as object)
     slot = slotFor(result.token)
     if slot = "" then return
     if slot = "home"
+        m.homeAsking = false
         m.store = msStoreRead()
         kind = m.tasks.home.request.kind
         ' With several servers, one that did not answer keeps the titles it last gave.
@@ -286,9 +294,10 @@ function playlistProgress() as object
 end function
 
 sub askForHome()
-    m.homeAge[m.kind] = CreateObject("roTimespan")
     m.quietHome = m.homeRows[m.kind] <> invalid
     runTask("home", {op: "home", kind: m.kind, saved: m.saved, matchCache: m.matchCache, progress: playlistProgress()})
+    m.homeAge[m.kind] = CreateObject("roTimespan")
+    m.homeAsking = true
 end sub
 
 ' What is on screen is asked for again each minute, so new titles get marked.
@@ -503,7 +512,14 @@ sub showLibrary()
         runTask("list", {op: "search", kind: m.kind, query: m.query, provider: msText(m.providerFor[m.kind]), wantProviders: m.providers.list = invalid})
     else if m.libraries[m.kind] <> invalid and m.shelfAge[m.kind] <> invalid and m.shelfAge[m.kind].totalSeconds() <= 60
         shelf = m.libraries[m.kind]
-        if msSortNeedsAll(sortNow()) and not shelf.done and shelf.all.count() < 3000
+        ' An answer still on its way for another tab, or for a search, does not belong on this shelf.
+        running = m.tasks.list
+        if running <> invalid and (running.request.op <> "library" or running.request.kind <> m.kind) then stopTask("list")
+        if not shelf.done and shelf.all.count() = 0
+            ' Left before its first titles came: that is not an empty library.
+            m.status.text = "Loading..."
+            loadMore()
+        else if msSortNeedsAll(sortNow()) and not shelf.done and shelf.all.count() < 3000
             m.status.text = "Sorting " + shelf.all.count().toStr() + " titles..."
             loadMore()
         else
@@ -956,7 +972,7 @@ sub showSettings()
     ' Profiles: only where this Roku has profiles.
     if msOwnSection() <> ""
         separate = msSeparateAccounts()
-        actions.push({label: "Separate Plex account for each profile: " + msOnOff(separate), id: "separate"})
+        actions.push({label: msSeparateLabel(m.store, separate), id: "separate"})
         if separate and signedIn then actions.push({label: "Apply to All Profiles", id: "applyAll"})
     end if
     ' Libraries: one switch each, once Plex has listed them.

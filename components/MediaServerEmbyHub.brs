@@ -40,6 +40,13 @@ function plexActionLabel(store as object, label as string) as string
     return label
 end function
 
+' The per-profile setting. With Emby signed in it covers every media server, so it no longer names
+' Plex alone. The same words on the other AerioTV apps.
+function msSeparateLabel(store as object, on as boolean) as string
+    if msHasEmby(store) then return "Separate media server account for each profile: " + msOnOff(on)
+    return "Separate Plex account for each profile: " + msOnOff(on)
+end function
+
 ' True when the button was one of these.
 function onEmbySetting(id as string, action as dynamic) as boolean
     if id = "embySignin"

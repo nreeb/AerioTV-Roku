@@ -25,6 +25,7 @@ const mediaSuites = {
   MediaServerReports: mediaTask,
   MediaServerNavigation: mediaNavigation,
   MediaServerSetupNavigation: mediaNavigation,
+  MediaServerHubReads: ['source/TaskSupport.brs', 'components/MediaHub.brs', 'tests/support/MediaServerFakeNodes.brs'],
   MediaServerEmbyHub: [...mediaNavigation, 'components/MediaServerEmbyHub.brs'],
 };
 
