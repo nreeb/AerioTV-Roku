@@ -299,8 +299,9 @@ function adoptPlex(part as dynamic, setup as object) as boolean
         m.store = msStoreRead()
         return false
     end if
-    ' One signed in to with Emby is never signed in to with Plex.
-    if part.seerrUrl <> "" and msText(setup.seerrKind) <> "Emby" then opSeerrSignIn({address: part.seerrUrl})
+    ' One signed in to with another server, known here or not, is never signed in to with Plex.
+    kind = msText(setup.seerrKind)
+    if part.seerrUrl <> "" and (kind = "" or kind = "Plex") then opSeerrSignIn({address: part.seerrUrl})
     return true
 end function
 

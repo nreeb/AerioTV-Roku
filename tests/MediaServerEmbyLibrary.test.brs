@@ -696,6 +696,20 @@ sub adoptTests()
     tCheck(adoptPlex(gone, setup), "signed out of Plex")
     tCheck(msHasEmby(msStoreRead()) and not msHasPlex(msStoreRead()), "Emby stays")
     tCheck(not adoptPlex(invalid, setup), "nothing for Plex")
+    ' Nor is one signed in to with a server this version does not know; without a word it is Plex's.
+    for each kind in ["Future", "Plex", ""]
+        resetTask({clientId: "client-1"})
+        mainProfile(false)
+        tRoute("GET", "/api/v2/resources", 200, tFixture("plex-resources"))
+        GetGlobalAA().tAnswering = {"https://10-0-0-5.abc.plex.direct:32400": true}
+        m.store = msStoreRead()
+        shared = {seerr: {url: "http://seerr.test:5055", changedAt: 1}}
+        if kind <> "" then shared.seerrSignIn = {kind: kind, changedAt: 1}
+        tCheck(adoptPlex(plexPart, msSyncedSetup(shared)), "Plex is taken")
+        tries = 1
+        if kind = "Future" then tries = 0
+        tEqual(tRequests("/auth/plex").count(), tries, "request server signed in to with '" + kind + "'")
+    end for
     ' An Emby-only home, read from the profile's whole synced record.
     resetTask({clientId: "client-1"})
     msStoreOwner("alice")
