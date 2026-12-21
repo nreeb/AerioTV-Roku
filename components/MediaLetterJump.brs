@@ -19,6 +19,7 @@ function opLetter(request as object) as object
     if request.letter <> "#" then letter = asc(request.letter)
     out = {ok: false, letter: request.letter, kind: request.kind, sort: sort, known: known, missed: [], top: false, next: [], prev: []}
     readers = letterReaders(request.kind, known, out.missed)
+    spots = []
     for pass = 1 to 2
         spots = []
         ahead = []
