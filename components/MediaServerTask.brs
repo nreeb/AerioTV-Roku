@@ -1268,6 +1268,7 @@ end function
 ' Marks a Plex title watched or not, or takes it off Continue Watching.
 function opPlexMark(request as object) as object
     if not msHasPlex(m.store) then return {ok: false}
+    if type(request.keys) = "roArray" then return markSeason(request)
     key = msEncode(msText(request.ratingKey))
     path = "/:/scrobble?identifier=com.plexapp.plugins.library&key=" + key
     method = "GET"
@@ -1280,6 +1281,36 @@ function opPlexMark(request as object) as object
     ok = response.status >= 200 and response.status <= 299
     print "AerioTV media: plex "; request.mark; " "; response.status
     return {ok: ok, mark: request.mark}
+end function
+
+' A season's episodes, one after another. Plex is not asked again once two in a row fail: what it
+' did not take is held until it answers.
+function markSeason(request as object) as object
+    held = msArray(m.store.pendingReports)
+    changed = false
+    reached = false
+    failed = 0
+    watched = "yes"
+    if request.mark = "unwatched" then watched = "no"
+    for each key in request.keys
+        report = {server: m.store.serverId, key: key, position: 0, duration: 0, watched: watched, at: msNow(), state: "stopped"}
+        ok = false
+        if failed < 2 then ok = deliverPlexReport(report, "stopped")
+        if ok
+            failed = 0
+            reached = true
+            left = msPendingWithout(held, m.store.serverId, key)
+            if left.count() <> held.count() then changed = true
+            held = left
+        else
+            failed++
+            held = msPendingAdd(held, report)
+            changed = true
+        end if
+    end for
+    if changed then m.store = msStoreWrite({pendingReports: held})
+    print "AerioTV media: plex season "; request.mark; " "; request.keys.count(); " episodes"
+    return {ok: reached, mark: request.mark}
 end function
 
 function opRequestTitle(request as object) as object

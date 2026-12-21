@@ -261,3 +261,24 @@ function msRequestEnded(requests as dynamic) as integer
     end for
     return ended
 end function
+
+' A season's own mark, {id, label, keys, season}: watched, for the episodes not watched yet, or
+' unwatched when all of it is. Invalid with no episodes.
+function msSeasonMark(episodes as object, season as integer) as dynamic
+    all = []
+    left = []
+    for each e in episodes
+        if e.season = season
+            all.push(e.ratingKey)
+            if e.viewCount <= 0 or e.viewOffset > 0 then left.push(e.ratingKey)
+        end if
+    end for
+    if all.count() = 0 then return invalid
+    if left.count() > 0 then return {id: "watched", label: "Mark Season " + season.toStr() + " as Watched", keys: left, season: season}
+    return {id: "seasonClear", label: "Mark Season " + season.toStr() + " as Unwatched", keys: all, season: season}
+end function
+
+' Asked before a season's marks go, since its resume points go with them.
+function msSeasonClearMenu(mark as object) as object
+    return [{id: "keep", label: "Cancel"}, {id: "unwatched", label: mark.label, keys: mark.keys}]
+end function
