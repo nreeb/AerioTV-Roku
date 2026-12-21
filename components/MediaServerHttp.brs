@@ -67,14 +67,14 @@ function msTransfer(job as object, port as object) as dynamic
     return transfer
 end function
 
-' This app's version, which Emby lists beside the device.
+' This app's version, which Emby and Jellyfin list beside the device.
 function msAppVersion() as string
     return CreateObject("roAppInfo").getVersion()
 end function
 
 ' What answers "who is EmbyServer?", or Jellyfin's own question, on the home network, asked the way
-' the servers' own apps ask it. Empty
-' when nothing does, or when this network does not pass broadcasts on.
+' the servers' own apps ask it. Empty when nothing does, or when this network does not pass
+' broadcasts on.
 function msEmbyReplies(question as string, timeoutMs as integer) as object
     out = []
     socket = CreateObject("roDatagramSocket")

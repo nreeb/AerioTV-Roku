@@ -188,14 +188,14 @@ function msSeerrPasswordKind(store as object) as string
         kind = msSeerrKind(store)
         if msHasAccount(store, kind) then return kind
     end if
-    if store.plexToken <> "" then return ""
+    if msText(store.plexToken) <> "" then return ""
     return others[0]
 end function
 
 ' With Jellyfin beside another server either account could be the right one, so the request server is
 ' asked which kind it uses.
 function msSeerrAsksKind(store as object) as boolean
-    return msHasAccount(store, "Jellyfin") and (store.plexToken <> "" or msHasAccount(store, "Emby"))
+    return msHasAccount(store, "Jellyfin") and (msText(store.plexToken) <> "" or msHasAccount(store, "Emby"))
 end function
 
 ' The other servers' part of a sign-in, to carry along when Plex's is replaced.

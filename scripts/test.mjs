@@ -21,6 +21,7 @@ const mediaSuites = {
   MediaServerTask: mediaTask,
   MediaServerTaskBrowse: mediaTask,
   MediaServerEmbyTask: mediaTask,
+  MediaServerJellyfin: mediaTask,
   MediaServerMixes: mediaTask,
   MediaServerEmbyLibrary: mediaTask,
   MediaServerReports: mediaTask,
@@ -30,7 +31,7 @@ const mediaSuites = {
   MediaServerEmbyHub: [...mediaNavigation, 'components/MediaServerEmbyHub.brs'],
 };
 
-// tests/fixtures/media-server/*.json and its emby folder as one BrightScript function, so the JSON
+// tests/fixtures/media-server/*.json and its server folders as one BrightScript function, so the JSON
 // stays the only source: msFixtureText("sync-cases") and msFixtureText("emby/user") return a file's text.
 let mediaFixtureFile;
 function mediaFixtures() {
