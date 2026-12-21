@@ -1,5 +1,5 @@
-' The Library's letter rail with two sources, names out of place, hidden titles and failures: the real screen and server reads against
-' the stand-in servers of tests/support/MediaHubScreen.brs.
+' The Library's letter rail with two sources, names out of place and hidden titles: the real screen and
+' server reads against the stand-in servers of tests/support/MediaHubScreen.brs.
 
 sub main()
     m.playlistRows = []
@@ -7,7 +7,6 @@ sub main()
     twoSourceLetterTests()
     namesOutOfPlaceTests()
     hiddenLetterTests()
-    letterFailureTests()
     tDone("MediaHubLetterSources")
 end sub
 
@@ -106,27 +105,4 @@ sub hiddenLetterTests()
     tEqual(focusedTitle(), "Title 0004", "the first T that is not hidden")
     scrollOnce(true)
     tEqual(shownAt("Title 0001"), -1, "hidden titles stay out")
-end sub
-
-sub letterFailureTests()
-    openLetters("titleAsc")
-    before = m.shownGrid.count()
-    m.playlistDown = true
-    pickLetter("T")
-    tEqual([m.shownGrid.count(), m.shownGrid[0].title, m.grid.jumpToItem], [before, "Aitle 0001", -1], "the grid stays where it was")
-    tEqual(m.libCount.text, "60+   ·   Could not reach T: Playlist did not answer", "and the screen says why")
-    tCheck(m.wantLetter = invalid and m.status.text = "", "it is not left looking")
-    ' One source of two missing.
-    m.plexOrders = {title: [plexRow("p1", "Tango", 2001, 7.0)]}
-    openLetters("titleAsc", true)
-    m.plexDown = true
-    pickLetter("T")
-    tEqual(focusedTitle(), "Title 0001", "the other source still opens at the letter")
-    tCheck(instr(1, m.libCount.text, "Plex did not answer") > 0, "and Plex is named")
-    ' A page that fails on the way up ends there, said by the count.
-    openLetters("titleAsc")
-    pickLetter("T")
-    m.playlistDown = true
-    scrollOnce(true)
-    tCheck(not moreAbove(m.libraries.movie) and m.libraries.movie.partial, "a failed page is not called the top")
 end sub

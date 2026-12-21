@@ -26,6 +26,7 @@ const mediaSuites = {
   MediaHubLibrary: mediaHub,
   MediaHubLetters: mediaHub,
   MediaHubLetterSources: mediaHub,
+  MediaHubLetterFailures: mediaHub,
   MediaHubLetterRules: mediaHub,
 };
 
