@@ -9,6 +9,8 @@ sub runMediaRequest()
     request = m.top.request
     m.store = msStoreRead()
     if m.store.clientId = "" then m.store = msStoreWrite({clientId: CreateObject("roDeviceInfo").getRandomUUID()})
+    m.ahead = invalid
+    m.silent = invalid
     op = request.op
     result = {ok: false, op: op}
     if op = "adopt" then result = opAdoptAccount(request)
@@ -19,6 +21,13 @@ sub runMediaRequest()
     if op = "plexSections" then result = opPlexSections()
     if op = "seerrSignIn" then result = opSeerrSignIn(request)
     if op = "seerrFind" then result = opSeerrFind(request)
+    if op = "embyFind" then result = opEmbyFind()
+    if op = "embyServer" then result = opEmbyServer(request)
+    if op = "embySignIn" then result = opEmbySignIn(request)
+    if op = "embySections" then result = opEmbySections()
+    if op = "embyPin" then result = opEmbyPin()
+    if op = "embyPinCheck" then result = opEmbyPinCheck(request)
+    if op = "embyJoin" then result = opEmbyJoin(request)
     if op = "home" then result = opHome(request)
     if op = "library" then result = opLibrary(request)
     if op = "collection" then result = opCollection(request)
@@ -52,7 +61,9 @@ end function
 
 function plexGet(path as string, timeoutMs = 12000 as integer) as dynamic
     if not msHasPlex(m.store) then return invalid
-    response = msHttp("GET", m.store.serverUri + path, plexHeaders(m.store.serverToken), "", timeoutMs)
+    response = takeAhead("", path)
+    if response = invalid then response = msHttp("GET", m.store.serverUri + path, plexHeaders(m.store.serverToken), "", timeoutMs)
+    noteSilent("", response)
     if response.status < 200 or response.status > 299 then return invalid
     return response.data
 end function

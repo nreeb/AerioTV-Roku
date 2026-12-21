@@ -9,6 +9,7 @@ sub tHttpReset()
     g.tAnswering = {}
     g.tProbes = []
     g.tBatches = []
+    g.tReplies = []
     g.tFiles = {}
 end sub
 
@@ -62,6 +63,14 @@ end function
 
 function msTransfer(job as object, port as object) as dynamic
     return invalid
+end function
+
+function msAppVersion() as string
+    return "0.3.1"
+end function
+
+function msEmbyReplies(timeoutMs as integer) as object
+    return GetGlobalAA().tReplies
 end function
 
 ' Every address is tried at once; the most preferred one in tAnswering wins, as msProbeWinner picks.

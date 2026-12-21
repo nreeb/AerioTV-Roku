@@ -79,7 +79,7 @@ sub onState()
     if state = "playing"
         if m.note.text = "Loading..." then m.note.text = ""
     else if state = "paused"
-        report("paused")
+        tellServers("paused")
     else if state = "finished"
         close()
     else if state = "error"
@@ -92,7 +92,7 @@ sub onState()
     end if
 end sub
 
-sub report(state as string)
+sub tellServers(state as string)
     if not m.playing then return
     m.reporter = CreateObject("roSGNode", "MediaServerTask")
     tagTaskForCurrentUser(m.reporter)
@@ -109,7 +109,7 @@ sub onTick()
     if m.previous <> invalid and abs(position - m.previous) > 3 then msStallReset(m.watch, m.elapsed)
     m.previous = position
     m.elapsed++
-    if m.elapsed mod 10 = 0 and state = "playing" then report("playing")
+    if m.elapsed mod 10 = 0 and state = "playing" then tellServers("playing")
     if msStallTick(m.watch, m.elapsed, state = "buffering", state = "playing" or state = "buffering")
         if m.quality < msQualities().count() - 1
             m.quality++
@@ -132,7 +132,7 @@ end sub
 
 sub stopMedia()
     if m.playing
-        report("stopped")
+        tellServers("stopped")
         m.playing = false
     end if
     m.clock.control = "stop"

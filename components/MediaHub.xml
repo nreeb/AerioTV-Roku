@@ -15,6 +15,8 @@
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerEmby.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerStream.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
@@ -22,6 +24,7 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerLibrary.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerTitle.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerSetup.brs" />
   <script type="text/brightscript" uri="MediaHub.brs" />
   <script type="text/brightscript" uri="MediaHubCategories.brs" />
   <script type="text/brightscript" uri="MediaHubTitle.brs" />
