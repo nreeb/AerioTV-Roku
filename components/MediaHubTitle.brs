@@ -79,7 +79,7 @@ end sub
 
 ' ---- The button row ----
 
-' The play buttons first, the playlist's ahead of Plex's, then the status card or Request, the
+' The play buttons first, the playlist's ahead of the media servers', then the status card or Request, the
 ' watchlist, and More with the rest.
 sub drawTitleButtons()
     result = m.title
@@ -96,14 +96,11 @@ sub drawTitleButtons()
             items.push({id: "playlist", label: msPlayLabel("Playlist", resume.position, resume.duration, 0, 0)})
         end if
     end if
-    if card.ratingKey <> ""
-        if card.kind = "movie" and result.movie <> invalid
-            items.push({id: "plex", label: msPlayLabel("Plex", result.movie.viewOffset, result.movie.duration, 0, 0)})
-        else if card.kind = "series" and result.nextUp <> invalid
-            e = result.nextUp
-            items.push({id: "next", label: msPlayLabel("Plex", e.viewOffset, e.duration, e.season, e.episode)})
-        end if
-    end if
+    m.serverPlays = {}
+    for each button in msPlayButtons(result)
+        m.serverPlays[button.id] = button.item
+        items.push({id: button.id, label: button.label})
+    end for
     ' The other AerioTV apps' order: the plays, the first one filled; with nothing to play, the request
     ' takes that place. Then the status pill, Watchlist, the request, and More.
     request = ""
@@ -140,11 +137,8 @@ function today() as string
 end function
 
 function resumeTarget() as dynamic
-    result = m.title
-    if result = invalid then return invalid
-    if result.card.kind = "movie" and result.movie <> invalid and result.movie.viewOffset > 0 then return result.movie
-    if result.card.kind = "series" and result.nextUp <> invalid and result.nextUp.viewOffset > 0 then return result.nextUp
-    return invalid
+    if m.title = invalid then return invalid
+    return msResumeCopy(m.title)
 end function
 
 ' What More holds: Trailer, Start Over, View on TMDB, Remove from Continue Watching and Remove
@@ -172,17 +166,16 @@ end function
 sub onButton()
     id = m.buttons.selection
     card = m.card
-    if id = "more"
+    copy = m.serverPlays[id]
+    if copy <> invalid
+        play(copy.ratingKey, copy.viewOffset)
+    else if id = "more"
         openPicker("more", "More", moreItems(), 0)
     else if id = "watchlist"
         toggleWatchlist(card)
     else if id = "playlist" or id = "playlistEpisodes"
         m.kept = {kind: m.kind, scope: m.top.config.scope, sub: m.sub, query: m.query, list: m.listCard}
         m.top.playlistRequested = {kind: card.kind, id: card.playlistId, query: card.title, play: id = "playlist"}
-    else if id = "plex"
-        play(card.ratingKey, m.title.movie.viewOffset)
-    else if id = "next"
-        play(m.title.nextUp.ratingKey, m.title.nextUp.viewOffset)
     else if id = "request"
         seasons = []
         if card.kind = "series"
@@ -221,8 +214,8 @@ sub onTitleMore(item as object)
         if card.kind = "series" then path = "tv"
         m.titleNote.text = "On TMDB: themoviedb.org/" + path + "/" + card.tmdbId
     else if item.id = "removeContinue"
-        target = resumeTarget()
-        if target <> invalid then runTask("mark", {op: "plexMark", mark: "removeContinue", ratingKey: target.ratingKey})
+        keys = msGoingKeys(m.title)
+        if keys.count() > 0 then runTask("mark", msMarkRequest("removeContinue", keys, msText(card.embyKey), msText(card.jellyfinKey)))
     else if item.id = "dismiss"
         dismissReady(card)
         drawTitleButtons()
@@ -231,11 +224,13 @@ sub onTitleMore(item as object)
         m.homeRows = {}
         m.titleNote.text = "Removed from My Requests."
     else if item.id = "watched" or item.id = "unwatched"
-        runTask("mark", {op: "plexMark", mark: item.id, ratingKey: item.ratingKey, keys: item.keys})
+        request = msMarkRequest(item.id, item.keys)
+        if item.season <> invalid then request = {op: "plexMark", mark: item.id, keys: item.keys, season: true}
+        runTask("mark", request)
     else if item.id = "seasonClear"
         openPicker("episode", "Clear all Season " + item.season.toStr() + " progress?", msSeasonClearMenu(item), 0)
     else if item.id = "episodeStart"
-        play(item.ratingKey, 0)
+        play(item.ratingKey, item.start)
     end if
 end sub
 
@@ -243,7 +238,7 @@ sub onMarked(result as object)
     m.homeRows = {}
     if m.view <> "title" then return
     if not result.ok
-        m.titleNote.text = "Plex did not take that change. Try again."
+        m.titleNote.text = msMarkFailed()
         return
     end if
     if result.mark = "removeContinue" then m.titleNote.text = "Removed from Continue Watching."
@@ -260,7 +255,7 @@ end sub
 sub drawSections()
     result = m.title
     card = result.card
-    ' Season pills: Plex's seasons, then any the request server could still fetch.
+    ' Season pills: the media servers' seasons, then any the request server could still fetch.
     m.seasonChoices = []
     onPlex = {}
     for each number in msEpisodeSeasons(result.episodes)
@@ -274,7 +269,7 @@ sub drawSections()
                 label = "Season " + season.number.toStr() + " · Request"
                 if season.available
                     state = "available"
-                    label = "Season " + season.number.toStr() + " · On Plex"
+                    label = "Season " + season.number.toStr() + " · On " + msRequestsName()
                 else if season.requested
                     state = "requested"
                     label = "Season " + season.number.toStr() + " · Requested"
@@ -285,7 +280,8 @@ sub drawSections()
     end if
     if m.seasonNow = invalid or m.seasonCard <> card.key
         m.seasonNow = -1
-        if result.nextUp <> invalid then m.seasonNow = result.nextUp.season
+        opensAt = msPageEpisode(result)
+        if opensAt <> invalid then m.seasonNow = opensAt.season
         entry = msEpisodeEntry(result.episodes)
         if entry >= 0 then m.seasonNow = result.episodes[entry].season
         if m.seasonNow < 0 and m.seasonChoices.count() > 0 then m.seasonNow = m.seasonChoices[0].number
@@ -354,9 +350,10 @@ sub drawEpisodes()
     content = CreateObject("roSGNode", "ContentNode")
     row = content.createChild("ContentNode")
     at = 0
+    opensAt = msPageEpisode(m.title)
     for i = 0 to m.shownEpisodes.count() - 1
         row.createChild("ContentNode").addFields({episode: m.shownEpisodes[i]})
-        if m.title.nextUp <> invalid and m.shownEpisodes[i].ratingKey = m.title.nextUp.ratingKey then at = i
+        if opensAt <> invalid and msKeySet(msEpisodeKeys(m.shownEpisodes[i]))[opensAt.ratingKey] <> invalid then at = i
     end for
     entry = msEpisodeEntry(m.shownEpisodes)
     if entry >= 0 then at = entry
@@ -498,14 +495,7 @@ function titleKey(key as string) as boolean
     if key = "options" and m.episodeRow.hasFocus()
         e = m.shownEpisodes[m.episodeRow.rowItemFocused[1]]
         if e = invalid then return true
-        label = "Mark as Watched"
-        id = "watched"
-        if e.viewCount > 0 and e.viewOffset = 0
-            label = "Mark as Unwatched"
-            id = "unwatched"
-        end if
-        items = [{id: id, label: label, ratingKey: e.ratingKey}]
-        if e.viewOffset > 0 then items.push({id: "episodeStart", label: "Play from the Start", ratingKey: e.ratingKey})
+        items = msEpisodeMenu(e)
         ' A show with one season has no pill to press * on.
         if not m.seasonPills.visible
             mark = msSeasonMark(m.title.episodes, e.season)
@@ -580,15 +570,11 @@ end sub
 ' ---- Playback ----
 
 sub play(ratingKey as string, start as integer)
-    ' A For You refresh still running reads the whole Plex library, and Browse art reads TMDB;
+    ' A For You refresh still running reads whole libraries, and Browse art reads TMDB;
     ' both wait until playback ends.
     for each slot in ["home", "art"]
-        task = m.tasks[slot]
-        if task <> invalid
-            task.unobserveField("result")
-            task.unobserveField("partial")
-            task.cancelRequested = true
-            m.tasks.delete(slot)
+        if m.tasks[slot] <> invalid
+            stopTask(slot)
             if slot = "home" then m.homeAge.delete(m.kind)
         end if
     end for

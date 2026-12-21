@@ -2,7 +2,7 @@
 ' starts and reads on from there either way, so nothing before the letter has to be loaded.
 '
 ' A window source reads one way: back = towards the start of the list. The playlist's goes by page of
-' its own name order. A list kept on this Roku (the Xtream index, or Plex's titles read whole) goes by
+' its own name order. A list kept on this Roku (the Xtream index, or a media server's titles read whole) goes by
 ' offset into its rows, which are A to Z as the app sorts.
 
 ' request = {kind, sort, letter, known}. known is what earlier jumps learned about this library.
@@ -67,11 +67,22 @@ function letterReaders(kind as string, known as object, missed as object) as obj
     out = []
     plexType = "movie"
     if kind = "series" then plexType = "show"
+    askTogether(["/library/sections"], viewPathsAll())
+    for each server in msOthersOn(m.store)
+        views = embyGet(embyViewsPath(server), server)
+        if views = invalid then missed.push(server + " did not answer")
+        for each view in msEmbyViewsOn(msEmbyViews(views), msAccount(m.store, server).libraries)
+            id = msServerKey(embyTag(server), view.id)
+            if view.kind = plexType
+                if serverRowsReady(kind, id, known) then out.push({id: id}) else missed.push(server + " did not answer")
+            end if
+        end for
+    end for
     listed = plexGet("/library/sections")
     if listed = invalid and msHasPlex(m.store) then missed.push("Plex did not answer")
     for each section in msSectionsOn(msPlexSections(listed), msArray(m.store.disabledLibraries))
         if section.kind = plexType
-            if plexRowsReady(kind, section.id, known) then out.push({id: section.id}) else missed.push("Plex did not answer")
+            if serverRowsReady(kind, section.id, known) then out.push({id: section.id}) else missed.push("Plex did not answer")
         end if
     end for
     playlist = m.top.playlist
@@ -403,7 +414,7 @@ sub windowBatch(kind as string, source as object, sort as string)
         source.done = true
         return
     end if
-    if source.id = "playlist" then source.partial = xtreamIndexCapped(kind) else source.partial = m.plexKept[source.id].whole <> true
+    if source.id = "playlist" then source.partial = xtreamIndexCapped(kind) else source.partial = m.serverKept[source.id].whole <> true
     up = (sort = "titleDesc") = back
     for i = 1 to 60
         at = source.offset
@@ -412,7 +423,7 @@ sub windowBatch(kind as string, source as object, sort as string)
             source.done = true
             exit for
         end if
-        if source.id = "playlist" then source.buffer.push(xtreamIndexCard(kind, rows[at])) else source.buffer.push(plexRowCard(rows[at]))
+        if source.id = "playlist" then source.buffer.push(xtreamIndexCard(kind, rows[at])) else source.buffer.push(serverRowCard(rows[at]))
         if up then source.offset++ else source.offset--
     end for
 end sub
@@ -426,41 +437,38 @@ end function
 ' A list kept on this Roku. A Plex list replaced since the source was made is not the same rows.
 function windowRows(kind as string, id as string, stamp = "" as string) as dynamic
     if id = "playlist" then return xtreamIndexRows(kind)
-    kept = plexKept(id)
+    kept = serverKept(id)
     if kept = invalid or (stamp <> "" and kept.stamp <> stamp) then return invalid
     return kept.rows
 end function
 
-' ---- Plex's titles, kept in the app's own order ----
+' ---- A media server's titles, kept in the app's own order ----
 
-' Plex files "The Thing" under T or H as its owner chose, so its titles are read once and sorted here.
-' Kept for ten minutes, and only for the screen that asked: another profile may see other titles.
-function plexRowsReady(kind as string, id as string, known as object) as boolean
+' The media servers file "The Thing" under T or H as the server or its owner chose, so their titles are read
+' once and sorted here. Kept for ten minutes, and only for the screen that asked: another profile may
+' see other titles.
+function serverRowsReady(kind as string, id as string, known as object) as boolean
     now = CreateObject("roDateTime").asSeconds()
-    kept = plexKept(id)
+    kept = serverKept(id)
     if kept <> invalid and kept.stamp = msText(known.stamps[id]) and now - msNumber(kept.built) < 600 then return true
-    number = "1"
-    if kind = "series" then number = "2"
     items = []
     whole = false
     start = 0
     seen = {}
     ' As many as the Xtream index holds.
     while not whole and items.count() < 15000
-        data = plexGet("/library/sections/" + id + "/all?type=" + number + "&sort=" + msPlexSort("titleAsc") + "&includeGuids=1&X-Plex-Container-Start=" + start.toStr() + "&X-Plex-Container-Size=500", 30000)
-        if data = invalid or m.top.cancelRequested then return false
-        page = msPlexItems(data)
+        page = serverPage(kind, id, start)
+        if page = invalid or m.top.cancelRequested then return false
         fresh = 0
-        for each item in page
+        for each item in page.items
             if seen[item.ratingKey] = invalid
                 seen[item.ratingKey] = true
                 fresh++
-                items.push({k: lcase(item.title), row: [item.title, item.year, item.ratingKey, item.tmdbId, item.thumb, item.rating, item.viewOffset, item.duration, item.plexType]})
+                items.push({k: lcase(item.title), row: [item.title, item.year, item.ratingKey, item.tmdbId, item.thumb, item.rating, item.viewOffset, item.duration, item.plexType, msTrue(item.favorite)]})
             end if
         end for
         start += 500
-        ' Counted as Plex sent them: an entry the app cannot use does not make a page the last one.
-        whole = msArray(msMap(msMap(data).MediaContainer).Metadata).count() < 500 or fresh = 0
+        whole = page.ended or fresh = 0
     end while
     items.sortBy("k")
     rows = []
@@ -469,27 +477,47 @@ function plexRowsReady(kind as string, id as string, known as object) as boolean
     end for
     kept = {stamp: CreateObject("roDeviceInfo").getRandomUUID(), built: now, whole: whole, rows: rows}
     known.stamps[id] = kept.stamp
-    m.plexKept[id] = kept
-    msWriteFile(plexRowsPath(id), FormatJson(kept))
+    m.serverKept[id] = kept
+    msWriteFile(serverRowsPath(id), FormatJson(kept))
     return true
 end function
 
-function plexRowsPath(id as string) as string
+' 500 titles of one library: {items, ended}, or invalid when the server did not answer. The end is told
+' from what the server counted: an entry the app cannot use does not make a page the last one.
+function serverPage(kind as string, id as string, start as integer) as dynamic
+    if msIsTaggedKey(id)
+        server = msKeyLabel(id)
+        plexType = "movie"
+        if kind = "series" then plexType = "show"
+        body = embyGet(embyLibraryPath(msKeyId(id), plexType, start, 500, "titleAsc", server), server, 30000)
+        if body = invalid then return invalid
+        return {items: msEmbyItems(body, embyTag(server)), ended: start + 500 >= msNumber(msMap(body).TotalRecordCount)}
+    end if
+    number = "1"
+    if kind = "series" then number = "2"
+    data = plexGet("/library/sections/" + id + "/all?type=" + number + "&sort=" + msPlexSort("titleAsc") + "&includeGuids=1&X-Plex-Container-Start=" + start.toStr() + "&X-Plex-Container-Size=500", 30000)
+    if data = invalid then return invalid
+    return {items: msPlexItems(data), ended: msArray(msMap(msMap(data).MediaContainer).Metadata).count() < 500}
+end function
+
+function serverRowsPath(id as string) as string
+    if msIsTaggedKey(id) then return "cachefs:/media-" + id.replace(":", "-") + ".json"
     return "cachefs:/media-plex-" + id + ".json"
 end function
 
-function plexKept(id as string) as dynamic
-    if m.plexKept = invalid then m.plexKept = {}
-    if m.plexKept[id] = invalid
-        kept = ParseJson(msReadFile(plexRowsPath(id)))
+function serverKept(id as string) as dynamic
+    if m.serverKept = invalid then m.serverKept = {}
+    if m.serverKept[id] = invalid
+        kept = ParseJson(msReadFile(serverRowsPath(id)))
         if type(kept) <> "roAssociativeArray" or type(kept.rows) <> "roArray" then return invalid
-        m.plexKept[id] = kept
+        m.serverKept[id] = kept
     end if
-    return m.plexKept[id]
+    return m.serverKept[id]
 end function
 
-function plexRowCard(row as object) as object
-    card = msPlexCard({title: row[0], year: row[1], ratingKey: row[2], tmdbId: row[3], thumb: row[4], rating: row[5], viewOffset: row[6], duration: row[7], plexType: row[8], overview: ""}, serverRef())
+function serverRowCard(row as object) as object
+    item = {title: row[0], year: row[1], ratingKey: row[2], tmdbId: row[3], thumb: row[4], rating: row[5], viewOffset: row[6], duration: row[7], plexType: row[8], favorite: row[9], overview: ""}
+    if msIsTaggedKey(row[2]) then card = msEmbyCard(item, msText(msAccount(m.store, msKeyLabel(row[2])).address)) else card = msPlexCard(item, serverRef())
     card.badge = msBadge(card)
     return card
 end function

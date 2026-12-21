@@ -487,7 +487,7 @@ sub heldReportTests()
     ' A season: every episode is told, and what Plex does not take is held.
     tRoute("GET", "/:/scrobble", 200, {})
     tRoute("GET", "/:/unscrobble", 0, invalid)
-    tCheck(opPlexMark({mark: "watched", keys: ["1", "2", "3", "4"]}).ok, "a season")
+    tCheck(opPlexMark({mark: "watched", keys: ["1", "2", "3", "4"], season: true}).ok, "a season")
     tEqual([tRequests("/:/scrobble").count(), msArray(msStoreRead().pendingReports).count()], [4, 0], "all of it, nothing held")
     tCheck(not markSeason({mark: "unwatched", keys: ["1", "2", "3", "4"]}).ok, "Plex is away")
     held = msStoreRead().pendingReports

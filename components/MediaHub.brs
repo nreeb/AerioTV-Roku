@@ -35,7 +35,7 @@ sub onActive()
     m.top.visible = m.top.active
     if not m.top.active
         cancelTasks()
-        m.pinClock.control = "stop"
+        stopEmbyCode()
         m.newsClock.control = "stop"
         m.player.callFunc("stopMedia")
         return
@@ -67,8 +67,9 @@ sub onActive()
     m.page.visible = false
     hideTitlePage()
     m.player.visible = false
-    if config.open = "settings" or not msConfigured()
+    if config.open = "settings" or hubKind(msText(config.open)) <> "" or not msConfigured()
         showSettings()
+        if hubKind(msText(config.open)) <> "" then startEmbySignIn(hubKind(config.open))
     else
         ' Back from the playlist's page: the studio, network, collection or search that was up.
         kept = m.kept
@@ -95,18 +96,25 @@ sub cancelTasks()
     m.tasks = {}
 end sub
 
+' Stops a slot's task. A For You read stopped before it answered leaves some of its rows behind; it
+' does not count as read, so coming back to that tab asks again.
+sub stopTask(slot as string)
+    task = m.tasks[slot]
+    if task = invalid then return
+    task.unobserveField("result")
+    task.unobserveField("partial")
+    task.cancelRequested = true
+    if slot = "home" and m.homeAsking = true then m.homeAge.delete(task.request.kind)
+    m.tasks.delete(slot)
+end sub
+
 ' One task per slot: a newer request replaces the older one.
 sub runTask(slot as string, request as object)
-    old = m.tasks[slot]
-    if old <> invalid
-        old.unobserveField("result")
-        old.unobserveField("partial")
-        old.cancelRequested = true
-    end if
+    stopTask(slot)
     m.generation++
     request.token = slot + ":" + m.generation.toStr()
     request.role = msText(m.top.config.role)
-    task = CreateObject("roSGNode", "MediaServerTask")
+    task = msNewNode("MediaServerTask")
     tagTaskForCurrentUser(task)
     task.request = request
     task.playlist = playlistSource()
@@ -181,8 +189,11 @@ sub onTaskResult(event as object)
     slot = slotFor(result.token)
     if slot = "" then return
     if slot = "home"
+        m.homeAsking = false
         m.store = msStoreRead()
         kind = m.tasks.home.request.kind
+        ' With several servers, one that did not answer keeps the titles it last gave.
+        result.rows = msKeepSilentRows(m.homeRows[kind], result.rows, result.silent)
         m.homeRows[kind] = result.rows
         if type(result.matchCache) = "roAssociativeArray" then m.matchCache = result.matchCache
         noteDownloads(result.rows)
@@ -214,11 +225,17 @@ sub onTaskResult(event as object)
         m.settingSections = invalid
         showSettings()
         if not result.ok then m.pageNote.text = result.message
+    else if hubKind(slot) <> ""
+        onEmbyResult(slot, result)
     else if slot = "seerr"
+        ' It may have carried a password.
+        m.tasks.delete("seerr")
         m.store = msStoreRead()
         m.homeRows = {}
         showSettings()
         if result.ok then m.pageNote.text = "Connected" else m.pageNote.text = result.message
+        ' The request server uses another server's account than expected: its password is needed.
+        if msText(result.needs) <> "" then askSeerrPassword(result.address, result.needs)
     end if
 end sub
 
@@ -280,9 +297,10 @@ function playlistProgress() as object
 end function
 
 sub askForHome()
-    m.homeAge[m.kind] = CreateObject("roTimespan")
     m.quietHome = m.homeRows[m.kind] <> invalid
     runTask("home", {op: "home", kind: m.kind, saved: m.saved, matchCache: m.matchCache, progress: playlistProgress()})
+    m.homeAge[m.kind] = CreateObject("roTimespan")
+    m.homeAsking = true
 end sub
 
 ' What is on screen is asked for again each minute, so new titles get marked.
@@ -480,6 +498,7 @@ sub drawRows()
         if hadFocus then m.rows.setFocus(true)
     else
         m.status.text = "Nothing to show yet. Connect Plex or a request server in AerioTV Settings."
+        if msHasOther(m.store) then m.status.text = "Nothing to show yet. Connect a request server in AerioTV Settings."
     end if
     updateCredit()
     if m.wantContent = true and content.getChildCount() > 0 then focusContent()
@@ -496,7 +515,17 @@ sub showLibrary()
         m.grid.content = CreateObject("roSGNode", "ContentNode")
         runTask("list", {op: "search", kind: m.kind, query: m.query, provider: msText(m.providerFor[m.kind]), wantProviders: m.providers.list = invalid})
     else if shelfReady()
-        drawGrid(m.libraries[m.kind].all)
+        shelf = m.libraries[m.kind]
+        ' An answer still on its way for another tab, or for a search, does not belong on this shelf.
+        running = m.tasks.list
+        if running <> invalid and (running.request.op <> "library" or running.request.kind <> m.kind) then stopTask("list")
+        if not shelf.done and shelf.all.count() = 0
+            ' Left before its first titles came: that is not an empty library.
+            m.status.text = "Loading..."
+            loadMore()
+        else
+            drawGrid(shelf.all)
+        end if
     else
         m.status.text = "Loading..."
         m.shownGrid = []
@@ -581,7 +610,7 @@ sub growShelf(shelf as object, back as boolean)
     end for
     if shelf.partial and shelf.note = "" then shelf.note = msText(shelf.missed)
     index = m.plexIndex[m.kind]
-    if index <> invalid and categoryNow() <> "" then msPlexLink(shelf.all, index)
+    if index <> invalid and categoryNow() <> "" then linkCopies(shelf.all, index)
     if more and added = 0
         loadMore(back)
         return
@@ -905,9 +934,10 @@ sub toggleWatchlist(card as object)
     m.store = msStoreRead()
     saved = msWatchIndex(m.saved, savedShape(card))
     plexKey = msText(card.plexWatch)
-    removing = saved >= 0 or msWatchIndex(m.store.watchlist, card) >= 0 or plexKey <> ""
+    removing = onWatchlist(card)
     if removing
         card.plexWatch = ""
+        card.delete("embyFav")
         if saved >= 0
             m.top.watchlistRemoved = m.saved[saved]
             m.saved.delete(saved)
@@ -918,12 +948,14 @@ sub toggleWatchlist(card as object)
     end if
     ' The Plex watchlist follows, when this profile is signed in to Plex.
     if m.store.plexToken <> "" then runTask("plexWatch", {op: "plexWatch", on: not removing, key: plexKey, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId})
+    ' So do Emby's and Jellyfin's favorites, their own lists of what to watch.
+    if msHasOther(m.store) then runTask("embyWatch", {op: "embyWatch", on: not removing, key: msText(card.embyKey), jellyfinKey: msText(card.jellyfinKey), kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId})
     m.homeRows = {}
     if m.view = "title" then drawTitleButtons()
 end sub
 
 function onWatchlist(card as object) as boolean
-    return msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 or msText(card.plexWatch) <> ""
+    return msWatchIndex(m.store.watchlist, card) >= 0 or msWatchIndex(m.saved, savedShape(card)) >= 0 or msText(card.plexWatch) <> "" or msTrue(card.embyFav)
 end function
 
 ' The * key on a card: its options, per shelf as the other AerioTV apps' long press.
@@ -950,8 +982,9 @@ sub openCardOptions()
         ' As on the other AerioTV apps: play or resume, start over, Watchlist, then remove.
         going = msNumber(card.progress) > 0
         if msText(card.playKey) <> ""
-            if going then items.push({label: "Resume from Plex", id: "playPlex", card: card}) else items.push({label: "Play from Plex", id: "playPlex", card: card})
-            if going then items.push({label: "Play from Beginning on Plex", id: "restartPlex", card: card})
+            server = msKeyLabel(card.playKey)
+            if going then items.push({label: "Resume from " + server, id: "playPlex", card: card}) else items.push({label: "Play from " + server, id: "playPlex", card: card})
+            if going then items.push({label: "Play from Beginning on " + server, id: "restartPlex", card: card})
         else if msText(card.playlistId) <> ""
             if going then items.push({label: "Resume from Playlist", id: "playPlaylist", card: card}) else items.push({label: "Play from Playlist", id: "playPlaylist", card: card})
             if going then items.push({label: "Play from Beginning in Playlist", id: "restartPlaylist", card: card})
@@ -984,7 +1017,7 @@ end sub
 ' Setup, in the other AerioTV apps' sections: Plex, Server, Request server, Profiles, Libraries.
 sub showSettings()
     m.view = "settings"
-    m.pinClock.control = "stop"
+    stopEmbyCode()
     m.store = msStoreRead()
     hideTitlePage()
     m.page.visible = true
@@ -994,11 +1027,12 @@ sub showSettings()
     drawBadges([])
     m.pageNote.text = ""
     signedIn = m.store.plexToken <> ""
+    others = msOthersOn(m.store)
     lines = ["Plex"]
     if signedIn then lines.push("Signed in as " + m.store.plexUser) else lines.push("Browse and play your Plex libraries in AerioTV.")
     if signedIn
-        lines.push("")
-        lines.push("Server")
+        ' With all three servers set up the page has no room for the heading.
+        if others.count() < 2 then lines.append(["", "Server"])
         if m.store.serverName <> ""
             route = msText(m.store.serverRoute)
             if route <> "" then lines.push(m.store.serverName + " · " + route) else lines.push(m.store.serverName)
@@ -1007,17 +1041,37 @@ sub showSettings()
             lines.push("No server chosen")
         end if
     end if
+    for each kind in msOtherKinds()
+        lines.append(embySettingLines(m.store, kind))
+    end for
     lines.push("")
     lines.push("Request server")
-    if msText(m.store.seerrUrl) <> "" then lines.push(m.store.seerrUrl + " · " + msSeerrState(m.store)) else lines.push("Find and request movies and shows. Signs in with your Plex account.")
+    via = msSeerrPasswordKind(m.store)
+    if msText(m.store.seerrUrl) <> ""
+        lines.push(m.store.seerrUrl + " · " + msSeerrState(m.store))
+    else if msSeerrAsksKind(m.store)
+        lines.push("Find and request movies and shows. Signs in with the account it uses; asks for an Emby or Jellyfin password once and never keeps it.")
+    else if via <> ""
+        lines.push("Find and request movies and shows. Signs in with your " + via + " account; asks for its password once and never keeps it.")
+    else
+        lines.push("Find and request movies and shows. Signs in with your Plex account.")
+    end if
     m.pageText.text = lines.join(chr(10))
     actions = []
     if not signedIn
         actions.push({label: "Sign In to Plex", id: "signin"})
     else
-        actions.push({label: "Sign Out", id: "signout"})
-        if m.store.serverName <> "" then actions.push({label: "Reconnect", id: "servers"})
-        if m.store.serverName = "" then actions.push({label: "Choose Server", id: "chooseServer"}) else actions.push({label: "Change Server", id: "chooseServer"})
+        actions.push({label: plexActionLabel(m.store, "Sign Out"), id: "signout"})
+        if m.store.serverName <> "" then actions.push({label: plexActionLabel(m.store, "Reconnect"), id: "servers"})
+        label = "Change Server"
+        if m.store.serverName = "" then label = "Choose Server"
+        actions.push({label: plexActionLabel(m.store, label), id: "chooseServer"})
+    end if
+    for each kind in msOtherKinds()
+        actions.append(embySettingActions(m.store, kind))
+    end for
+    if signedIn or via <> ""
+        if via <> "" and msText(m.store.seerrUrl) <> "" and msText(m.store.seerrCookie) = "" then actions.push({label: "Sign In with " + via, id: "seerr" + via})
         actions.push({label: "Request Server Address", id: "address"})
         homeAddress = msText(m.store.seerrLocal)
         if homeAddress = "" then homeAddress = "Not set"
@@ -1028,7 +1082,7 @@ sub showSettings()
     ' Profiles: only where this Roku has profiles.
     if msOwnSection() <> ""
         separate = msSeparateAccounts()
-        actions.push({label: "Separate Plex account for each profile: " + msOnOff(separate), id: "separate"})
+        actions.push({label: msSeparateLabel(m.store, separate), id: "separate"})
         if separate and signedIn then actions.push({label: "Apply to All Profiles", id: "applyAll"})
     end if
     ' Libraries: one switch each, once Plex has listed them.
@@ -1043,6 +1097,10 @@ sub showSettings()
         end if
         actions.push({label: "Update Plex from playlist playback: " + msOnOff(m.store.playlistWatch <> false), id: "playlistWatch"})
     end if
+    for each kind in others
+        actions.append(embyLibraryActions(m.store, kind))
+    end for
+    if others.count() > 0 and not msHasPlex(m.store) then actions.push({label: "Update " + others.join(" and ") + " from playlist playback: " + msOnOff(m.store.playlistWatch <> false), id: "playlistWatch"})
     if msConfigured() then actions.push({label: "Browse Libraries", id: "browse"})
     at = 0
     if m.actionList <> invalid and m.view = "settings" then at = m.actions.itemFocused
@@ -1053,7 +1111,9 @@ end sub
 
 sub onSetting(id as string)
     action = m.actionList[m.actions.itemSelected]
+    if onEmbySetting(id, action) then return
     if id = "signin"
+        stopEmbyCode()
         m.pageNote.text = "Contacting Plex..."
         runTask("pin", {op: "pinCreate"})
     else if id = "servers"
@@ -1067,11 +1127,11 @@ sub onSetting(id as string)
     else if id = "localAddress"
         askText("Home network address, such as http://192.168.1.10:5055. Leave empty to clear.", msText(m.store.seerrLocal), "onLocalAddressText")
     else if id = "disconnect"
-        msStoreWrite({seerrUrl: "", seerrCookie: "", seerrLocal: ""})
+        msStoreWrite(msNoSeerr())
         m.homeRows = {}
         showSettings()
     else if id = "signout"
-        msStoreWrite({plexToken: "", plexUser: "", serverId: "", serverName: "", serverUri: "", serverToken: "", serverRoute: "", seerrUrl: "", seerrCookie: "", seerrLocal: "", watchlist: [], board: {}})
+        msStoreWrite(msSignOutChanges(m.store, "Plex", 0))
         m.homeRows = {}
         m.libraries = {}
         m.settingSections = invalid
@@ -1149,6 +1209,12 @@ sub onAddressText()
     text = takeText()
     m.actions.setFocus(true)
     if text = "" then return
+    ' With several servers the request server is asked first which one's account it uses.
+    via = msSeerrPasswordKind(m.store)
+    if via <> "" and not msSeerrAsksKind(m.store)
+        askSeerrPassword(text, via)
+        return
+    end if
     m.pageNote.text = "Connecting..."
     runTask("seerr", {op: "seerrSignIn", address: text})
 end sub
@@ -1171,6 +1237,7 @@ sub onPin(result as object)
 end sub
 
 sub onPinTick()
+    if onEmbyCodeTick() then return
     m.pinTries++
     if m.view <> "settings" or m.pinTries > 200
         m.pinClock.control = "stop"
@@ -1193,10 +1260,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
         if m.view = "title"
             closeTitle()
         else if m.view = "settings"
-            m.pinClock.control = "stop"
+            if leaveJellyfinCode() then return true
+            stopEmbyCode()
             msDropUnfinishedSignIn()
             m.store = msStoreRead()
-            if msConfigured() and m.top.config.open <> "settings" then showBrowse() else m.top.exitRequested = true
+            if msConfigured() and m.top.config.open <> "settings" and hubKind(msText(m.top.config.open)) = "" then showBrowse() else m.top.exitRequested = true
         else if not m.subs.active and not m.kinds.active
             m.subs.active = true
         else

@@ -173,18 +173,18 @@ sub keptRowTests()
     end for
     known = newKnown()
     m.plexUrls = []
-    tCheck(plexRowsReady("movie", "1", known), "Plex's titles read whole")
+    tCheck(serverRowsReady("movie", "1", known), "Plex's titles read whole")
     tEqual(m.plexUrls.count(), 2, "in pages of 500")
-    kept = plexKept("1")
+    kept = serverKept("1")
     tEqual([kept.rows.count(), kept.whole, kept.rows[0][0]], [620, true, "Film 380"], "in the app's order")
-    tCheck(instr(1, m.files[plexRowsPath("1")], "http://plex.test") = 0, "no server address or token is kept with them")
-    m.plexKept = invalid
-    plexRowsReady("movie", "1", known)
+    tCheck(instr(1, m.files[serverRowsPath("1")], "http://plex.test") = 0, "no server address or token is kept with them")
+    m.serverKept = invalid
+    serverRowsReady("movie", "1", known)
     tEqual(m.plexUrls.count(), 2, "read again from this Roku")
-    plexRowsReady("movie", "1", newKnown())
+    serverRowsReady("movie", "1", newKnown())
     tEqual(m.plexUrls.count(), 4, "but not for another screen")
     tEqual(windowRows("movie", "1", "old"), invalid, "nor for a list since replaced")
-    card = plexRowCard(kept.rows[0])
+    card = serverRowCard(kept.rows[0])
     tEqual([card.title, card.badge, card.ratingKey], ["Film 380", "On Plex", "p620"], "a card like any other")
     source = {id: "1", window: true, back: true, offset: 70, buffer: [], done: false}
     windowBatch("movie", source, "titleAsc")
