@@ -484,6 +484,17 @@ end sub
 
 sub heldReportTests()
     resetTask(plexStore())
+    ' A season: every episode is told, and what Plex does not take is held.
+    tRoute("GET", "/:/scrobble", 200, {})
+    tRoute("GET", "/:/unscrobble", 0, invalid)
+    tCheck(opPlexMark({mark: "watched", keys: ["1", "2", "3", "4"]}).ok, "a season")
+    tEqual([tRequests("/:/scrobble").count(), msArray(msStoreRead().pendingReports).count()], [4, 0], "all of it, nothing held")
+    tCheck(not markSeason({mark: "unwatched", keys: ["1", "2", "3", "4"]}).ok, "Plex is away")
+    held = msStoreRead().pendingReports
+    tEqual([tRequests("/:/unscrobble").count(), held.count(), held[3].key, held[3].watched], [2, 4, "4", "no"], "not asked past two, all four held")
+    markSeason({mark: "watched", keys: ["1", "2", "3", "4"]})
+    tEqual(msStoreRead().pendingReports.count(), 0, "the newer mark lets go of them")
+    resetTask(plexStore())
     plexFindRoutes()
     tRoute("GET", "/:/timeline", 0, invalid)
     target = {ratingKey: "101", duration: 7010}
