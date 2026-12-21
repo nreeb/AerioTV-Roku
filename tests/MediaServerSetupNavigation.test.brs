@@ -5,6 +5,9 @@ sub main()
     offerTests()
     skipTests()
     pinFlowTests()
+    embyTests()
+    jellyfinTests()
+    alsoTests()
     failureTests()
     foundTests()
     sameAccountTests()
@@ -70,7 +73,7 @@ sub offerTests()
     tCheck(offerMediaServerSetup(), "offered to an adult on a Roku with no server")
     tCheck(msHousehold().setupOffered = true, "only once per Roku")
     tEqual(dialog().title, "Movies and TV from your own servers", "the intro")
-    tEqual(dialog().buttons, ["Sign In to Plex", "Skip for Now"], "sign in or skip")
+    tEqual(dialog().buttons, ["Sign In to Plex", "Sign In to Emby", "Sign In to Jellyfin", "Skip for Now"], "sign in to any, or skip")
     tCheck(dialog().focused, "focused")
     tCheck(m.top.dialog.isSameNode(dialog()), "shown")
     tEqual(dialog().observers, {buttonSelected: "onMediaSetupChoice", wasClosed: "onMediaSetupClosed"}, "its buttons are heard")
@@ -81,6 +84,9 @@ sub offerTests()
     tCheck(offerMediaServerSetup(), "offered to finish on the household's server")
     tEqual(dialog().title, "Sign in to finish", "finish")
     tCheck(instr(1, dialog().message, "Basement") > 0, "naming the server")
+    tEqual(dialog().buttons, ["Sign In to Plex", "Skip for Now"], "which is Plex's")
+    choose(1)
+    tEqual(m.msSetup, invalid, "so its second button skips")
 end sub
 
 sub skipTests()
@@ -95,7 +101,7 @@ sub skipTests()
     resetScene()
     offerMediaServerSetup()
     first = dialog()
-    choose(1)
+    choose(3)
     tEqual(m.msSetup, invalid, "Skip for Now ends the step")
     tEqual(m.msSetupDialog, invalid, "the dialog goes")
     tCheck(first.close, "closed")
@@ -140,13 +146,189 @@ sub pinFlowTests()
     answer({op: "seerrFind", ok: true, address: "http://seerr.test:5055"})
     tEqual(m.msSetup.phase, "found", "found")
     tEqual(dialog().title, "You're set up", "set up")
-    tEqual(dialog().buttons, ["Use It", "Not Now"], "use the request server or not")
+    tEqual(dialog().buttons, ["Use It", "Not Now", "Also Sign In to Emby", "Also Sign In to Jellyfin"], "use the request server or not")
     choose(0)
     tEqual(m.msSetup.phase, "seerr", "connecting")
     tEqual(m.msSetupTask.request, {op: "seerrSignIn", address: "http://seerr.test:5055"}, "signed in with the Plex account")
     answer({op: "seerrSignIn", ok: true})
     tEqual(m.msSetup.phase, "same", "two adults are asked about accounts")
     tEqual(dialog().buttons, ["Same Account", "Each Profile Signs In"], "same or each")
+end sub
+
+sub stopPlayback()
+end sub
+
+function connectionStoreEntry(store as dynamic, id as dynamic) as dynamic
+    return invalid
+end function
+
+function vodState(value as dynamic) as object
+    return []
+end function
+
+' What the settings page needs of the app around it.
+sub sceneWithHub()
+    hub = msNewNode("MediaHub")
+    m.top.hub = hub
+    m.top.findNode = function(id as string) as dynamic
+        return m.hub
+    end function
+    m.guide = {}
+    m.screen = {}
+    m.mediaHub = invalid
+    m.accountPreferences = {vod: invalid}
+    m.registry = {read: function(key as string) as dynamic
+        return ""
+    end function}
+    m.capabilities = {movies: "allowed", series: "allowed"}
+    m.connectionStore = {}
+    m.selectedConnectionId = ""
+    m.apiKey = "fake-playlist-key"
+end sub
+
+sub embyTests()
+    resetScene()
+    offerMediaServerSetup()
+    choose(1)
+    tEqual(m.msSetup.phase, "embyPin", "signing in to Emby")
+    tEqual(m.msSetupTask.request, {op: "embyPin"}, "a code is asked for first")
+    tEqual(dialog().buttons, ["Enter Server Address", "Cancel"], "typing is the other way")
+    answer({op: "embyPin", ok: true, pin: {code: "48213", deviceId: "client-1"}})
+    tEqual(dialog().message, "On a phone or computer, go to emby.media/pin and enter this code: 48213", "the code")
+    code = m.msSetupTask
+    onMediaSetupTick()
+    onMediaSetupTick()
+    tCheck(m.msSetupTask.isSameNode(code), "not asked too soon")
+    onMediaSetupTick()
+    tEqual(m.msSetupTask.request, {op: "embyPinCheck", pin: {code: "48213", deviceId: "client-1"}}, "asked every six seconds")
+    answer({op: "embyPinCheck", ok: false, message: ""})
+    tEqual(m.msSetup.phase, "embyPin", "still waiting")
+    answer({op: "embyPinCheck", ok: true, servers: [{name: "Home Emby"}, {name: "Cabin"}], userId: "c7"})
+    tEqual(dialog().buttons, ["Home Emby", "Cabin", "Cancel"], "several servers to pick from")
+    tEqual(m.msSetupClock.control, "stop", "the code is done")
+    choose(1)
+    tEqual(m.msSetupTask.request, {op: "embyJoin", server: {name: "Cabin"}, userId: "c7"}, "the one picked")
+    answer({op: "embyJoin", ok: true, name: "Cabin"})
+    tCheck(instr(1, dialog().message, "Emby: Cabin") = 1, "set up")
+    choose(0)
+    tEqual(m.msSetup, invalid, "done")
+    ' Only one server joins on its own; a code that ran out says so.
+    resetScene()
+    offerMediaServerSetup()
+    choose(1)
+    onMediaSetupEmby("embyPinCheck", {op: "embyPinCheck", ok: false, message: "That code expired. Start again for a new one."})
+    tEqual([m.msSetup.phase, dialog().buttons.count()], ["failed", 1], "expired")
+    choose(0)
+    tEqual(m.msSetup, invalid, "Done ends the step")
+    resetScene()
+    offerMediaServerSetup()
+    choose(1)
+    answer({op: "embyPin", ok: false, message: "Could not reach Emby Connect."})
+    tEqual(m.msSetup.phase, "failed", "no code")
+    resetScene()
+    offerMediaServerSetup()
+    choose(1)
+    answer({op: "embyPin", ok: true, pin: {code: "1", deviceId: "d"}})
+    choose(1)
+    tEqual(m.msSetup, invalid, "Cancel ends the step")
+    resetScene()
+    offerMediaServerSetup()
+    sceneWithHub()
+    choose(1)
+    choose(0)
+    tEqual([m.msSetup, m.mediaHub.config.open], [invalid, "emby"], "an address is typed in Settings, where the sign-in opens")
+end sub
+
+sub jellyfinTests()
+    resetScene()
+    offerMediaServerSetup()
+    choose(2)
+    tEqual([m.msSetup.phase, m.msSetupTask.request], ["jellyfinFind", {op: "embyFind", service: "Jellyfin"}], "looks for it at home first")
+    tEqual(dialog().buttons, ["Enter Server Address", "Cancel"], "typing is the other way")
+    found = [{id: "7c", name: "Home Jellyfin", address: "http://192.168.1.20:8096"}, {id: "8d", name: "Cabin", address: "http://192.168.1.21:8096"}]
+    answer({op: "embyFind", ok: true, servers: found})
+    tEqual(dialog().buttons, ["Home Jellyfin", "Cabin", "Enter Server Address", "Cancel"], "the ones that answered")
+    choose(0)
+    tEqual(m.msSetupTask.request, {op: "embyServer", service: "Jellyfin", address: "http://192.168.1.20:8096"}, "the one picked")
+    code = {code: "868726", secret: "s1", device: "d1"}
+    answer({op: "embyServer", ok: true, server: found[0], users: [], code: code})
+    tEqual(dialog().message, "In a signed-in Jellyfin app, open Quick Connect from the user menu and enter 868 726", "its code")
+    tEqual(dialog().buttons, ["Use a Password Instead", "Cancel"], "or a password")
+    onMediaSetupTick()
+    onMediaSetupTick()
+    onMediaSetupTick()
+    tEqual(m.msSetupTask.request, {op: "jellyfinCode", server: found[0], code: code, tries: 1}, "asked every six seconds")
+    answer({op: "jellyfinCode", ok: false, message: ""})
+    tEqual(m.msSetup.jellyfinCode, code, "not entered yet")
+    answer({op: "jellyfinCode", ok: false, message: "", code: {code: "111222", secret: "s2", device: "d2"}})
+    tCheck(instr(1, dialog().message, "111 222") > 0 and m.msSetup.codes = 2, "a new code when one runs out")
+    answer({op: "jellyfinCode", ok: true, name: "Home Jellyfin"})
+    tEqual(m.msSetupClock.control, "stop", "no more questions")
+    tCheck(instr(1, dialog().message, "Jellyfin: Home Jellyfin") = 1, "set up")
+    tEqual(dialog().buttons, ["Done", "Also Sign In to Plex", "Also Sign In to Emby"], "and the others offered")
+    choose(0)
+    tEqual(m.msSetup, invalid, "done")
+    ' Out of codes, nobody at home, no answer, and a server without codes.
+    resetScene()
+    sceneWithHub()
+    offerMediaServerSetup()
+    choose(2)
+    onMediaSetupJellyfin({op: "embyFind", ok: true, servers: []})
+    tEqual([dialog().message, dialog().buttons], ["No Jellyfin server answered on your network. Enter its address instead.", ["Enter Server Address", "Cancel"]], "none at home")
+    onMediaSetupJellyfinChoice("jellyfinServers", 1)
+    tEqual(m.msSetup, invalid, "Cancel ends the step")
+    for each late in [{op: "jellyfinCode", ok: false, message: "That code expired."}, {op: "embyServer", ok: true, server: found[0], users: []}]
+        resetScene()
+        sceneWithHub()
+        offerMediaServerSetup()
+        startMediaSetupSignIn("Jellyfin")
+        answer({op: "embyFind", ok: true, servers: found})
+        choose(1)
+        answer(late)
+        if late.op = "jellyfinCode"
+            tEqual(dialog().message, "That code expired.", "says why")
+            choose(0)
+        end if
+        tEqual([m.msSetup, m.mediaHub.config.open], [invalid, "jellyfin"], "a password is typed in Settings")
+    end for
+    resetScene()
+    offerMediaServerSetup()
+    choose(2)
+    answer({op: "embyFind", ok: true, servers: found})
+    choose(1)
+    answer({op: "embyServer", ok: false, message: "No Jellyfin server answered at that address. Check it and try again."})
+    tEqual([m.msSetup.phase, dialog().buttons], ["failed", ["Done"]], "gone since")
+    resetScene()
+    sceneWithHub()
+    offerMediaServerSetup()
+    openMediaSetupHub()
+    tEqual(m.mediaHub.config.open, "jellyfin", "where the sign-in opens")
+end sub
+
+' Signing in to one server after another from the last page.
+sub alsoTests()
+    resetScene()
+    offerMediaServerSetup()
+    m.msSetup.serverName = "Basement"
+    findMediaSetupRequests("Plex")
+    answer({op: "seerrFind", ok: false, address: ""})
+    tEqual(mediaSetupAlsoFrom(), 1, "after Done")
+    choose(2)
+    tEqual(m.msSetup.phase, "jellyfinFind", "Jellyfin too")
+    m.msSetup.phase = "jellyfinCode"
+    answer({op: "jellyfinCode", ok: true, name: "Home Jellyfin"})
+    tEqual(m.msSetupTask.request.op, "seerrFind", "one more place a request server could be")
+    answer({op: "seerrFind", ok: true, address: "http://seerr.test:5055"})
+    tEqual(dialog().buttons, ["Use It", "Not Now", "Also Sign In to Emby"], "one left")
+    tCheck(instr(1, dialog().message, "Plex: Basement" + chr(10) + "Jellyfin: Home Jellyfin" + chr(10)) = 1, "both named")
+    choose(2)
+    tEqual(m.msSetup.phase, "embyPin", "and Emby")
+    mediaSetupServerDone("Emby", "Home Emby")
+    tEqual(dialog().buttons, ["Use It", "Not Now"], "none left")
+    tEqual(m.msSetup.phase, "found", "the request server is still offered")
+    tEqual(msSetupSameAccountCopy(true).title, "Does everyone use the same media server account?", "asked about them all")
+    showMediaSetupDone()
+    tEqual(dialog().title, "You're set up", "the last page")
 end sub
 
 sub failureTests()
@@ -197,7 +379,7 @@ sub foundTests()
     offerMediaServerSetup()
     m.msSetup.serverName = "Basement"
     answer({op: "seerrFind", ok: false, address: ""})
-    tEqual(dialog().buttons, ["Done"], "no request server found")
+    tEqual(dialog().buttons, ["Done", "Also Sign In to Emby", "Also Sign In to Jellyfin"], "no request server found")
     m.userProfileStore = {profiles: [{role: "admin"}, {role: "child"}]}
     choose(0)
     tEqual(m.msSetup, invalid, "one adult is not asked about accounts")
