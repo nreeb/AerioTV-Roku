@@ -87,17 +87,19 @@ function msStoreRead() as object
     if data.notify = invalid then data.notify = true
     ' Setup's "Update Plex from playlist playback", on unless turned off.
     if data.playlistWatch = invalid then data.playlistWatch = true
+    msNamesUse(data)
     return data
 end function
 
 function msStoreWrite(changes as object) as object
     data = msStoreRead()
     for each name in changes
-        data[name] = changes[name]
+        if changes[name] = invalid then data.delete(name) else data[name] = changes[name]
     end for
     registry = msRegistrySection(msStoreSection())
     registry.write("state", FormatJson(data))
     registry.flush()
+    msNamesUse(data)
     return data
 end function
 
@@ -131,9 +133,55 @@ function msHasSeerr(store as object) as boolean
     return store.seerrUrl <> "" and store.seerrCookie <> ""
 end function
 
+' Emby's sign-in, a small map of its own beside Plex's fields:
+' {id, name, address, token, userId, userName, libraries (the ones left on; none for all)}.
+' Never a password. An empty map when Emby is not set up.
+function msEmby(store as object) as object
+    return msMap(store.emby)
+end function
+
+function msHasEmby(store as object) as boolean
+    emby = msEmby(store)
+    return msText(emby.id) <> "" and msText(emby.address) <> "" and msText(emby.token) <> "" and msText(emby.userId) <> ""
+end function
+
+' Any media server, whichever it is.
+function msHasServer(store as object) as boolean
+    return msHasPlex(store) or msHasEmby(store)
+end function
+
+' Whose account the request server was signed in with: "Plex" or "Emby".
+function msSeerrKind(store as object) as string
+    if msText(store.seerrKind) = "Emby" then return "Emby"
+    return "Plex"
+end function
+
+' The name for "the media server" in badges and messages: "Plex" or "Emby" when one is set up,
+' "Media Server" when both are. With none it stays "Plex", so a Plex home and a new Roku read as
+' they always did. "requests" is the server the request server adds titles to.
+function msNamesFor(store as object) as object
+    plex = msHasPlex(store)
+    emby = msHasEmby(store)
+    names = {name: "Plex", several: plex and emby, requests: "Plex", requestsNamed: false}
+    if emby then names.name = "Emby"
+    if names.several then names.name = "Media Server"
+    names.requests = names.name
+    if msHasSeerr(store)
+        ' Signed in with Plex unless it says otherwise: until Emby that was the only way.
+        names.requests = msSeerrKind(store)
+        names.requestsNamed = true
+    end if
+    return names
+end function
+
+' Set by msStoreRead and msStoreWrite, so the names always follow the sign-ins last read.
+sub msNamesUse(store as object)
+    m.msNames = msNamesFor(store)
+end sub
+
 function msConfigured() as boolean
     store = msStoreRead()
-    return msHasPlex(store) or msHasSeerr(store)
+    return msHasServer(store) or msHasSeerr(store)
 end function
 
 ' Setup's "Separate Plex account for each profile".

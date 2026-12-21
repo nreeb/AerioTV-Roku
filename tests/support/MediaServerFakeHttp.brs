@@ -8,6 +8,7 @@ sub tHttpReset()
     g.tRequests = []
     g.tAnswering = {}
     g.tProbes = []
+    g.tBatches = []
     g.tFiles = {}
 end sub
 
@@ -46,6 +47,21 @@ function msHttp(method as string, url as string, headers as object, body = "" as
         end if
     end for
     return failed
+end function
+
+' Requests sent together. tBatches holds how many each call sent, so a test can tell "at once" from
+' "one after another".
+function msHttpAll(jobs as object, timeoutMs = 12000 as integer) as object
+    GetGlobalAA().tBatches.push(jobs.count())
+    out = []
+    for each job in jobs
+        out.push(msHttp(job.method, job.url, job.headers, msText(job.body), timeoutMs))
+    end for
+    return out
+end function
+
+function msTransfer(job as object, port as object) as dynamic
+    return invalid
 end function
 
 ' Every address is tried at once; the most preferred one in tAnswering wins, as msProbeWinner picks.

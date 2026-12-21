@@ -17,6 +17,7 @@
   <script type="text/brightscript" uri="pkg:/source/RequestGateClient.brs" />
   <script type="text/brightscript" uri="pkg:/source/RequestGateModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
