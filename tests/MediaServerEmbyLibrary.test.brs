@@ -1,0 +1,548 @@
+' For You, Library, search and a title page in a home with Emby: what each asks, all servers at
+' once, and what it shows. Plex-only answers stay in MediaServerTaskBrowse, unchanged.
+
+sub main()
+    togetherTests()
+    goingTests()
+    buttonTests()
+    homeTests()
+    favoriteTests()
+    libraryTests()
+    indexTests()
+    searchTests()
+    titleTests()
+    readyTests()
+    requestSignInTests()
+    budgetTests()
+    awayTests()
+    tDone("MediaServerEmbyLibrary")
+end sub
+
+' ---- Harness ----
+
+function plexStore() as object
+    return {clientId: "client-1", plexToken: "fake-account-token", plexUser: "testuser", serverId: "srv-1", serverName: "Basement", serverUri: "http://plex.test:32400", serverToken: "fake-server-token"}
+end function
+
+function embyStore() as object
+    return {clientId: "client-1", emby: {id: "8d3c", name: "Home Emby", address: "http://emby.test:8096", token: "token-secret", userId: "user-1", userName: "alex"}}
+end function
+
+function bothStore() as object
+    store = plexStore()
+    store.append(embyStore())
+    return store
+end function
+
+sub freshTask()
+    m.store = msStoreRead()
+    m.signedInAgain = invalid
+    m.seerrBaseChecked = invalid
+    m.ahead = invalid
+    m.silent = invalid
+    m.plexSections = invalid
+    m.embyViews = invalid
+end sub
+
+sub resetTask(store as object)
+    tRegistryReset()
+    tHttpReset()
+    if store.count() > 0 then msStoreWrite(store)
+    m.top = {request: {role: "admin"}, playlist: invalid, cancelRequested: false, result: invalid, partial: invalid, functionName: ""}
+    m.global = invalid
+    freshTask()
+end sub
+
+function requestJson(url as string, body = invalid as dynamic, bearer = "" as string, method = "GET" as string) as dynamic
+    return invalid
+end function
+
+function requestPages(path as string) as dynamic
+    return invalid
+end function
+
+function runOp(request as object) as object
+    request.role = "admin"
+    m.top.request = request
+    m.top.result = invalid
+    runMediaRequest()
+    return m.top.result
+end function
+
+' How many requests an op sent, and how many times it waited for them: a batch is one wait.
+function cost(request as object) as object
+    before = tRequests().count()
+    batches = GetGlobalAA().tBatches.count()
+    runOp(request)
+    sent = tRequests().count() - before
+    waits = sent
+    all = GetGlobalAA().tBatches
+    for i = batches to all.count() - 1
+        waits += 1 - all[i]
+    end for
+    return {sent: sent, waits: waits}
+end function
+
+function fieldOf(list as object, name as string) as object
+    out = []
+    for each entry in list
+        out.push(entry[name])
+    end for
+    return out
+end function
+
+function rowNamed(rows as object, title as string) as dynamic
+    for each row in rows
+        if row.title = title then return row
+    end for
+    return invalid
+end function
+
+' An Emby answer whose titles were added within the last day, so none is ever too old to be new.
+function newlyAdded(name as string) as object
+    items = tFixture(name)
+    now = CreateObject("roDateTime")
+    now.fromSeconds(now.asSeconds() - 3600)
+    for each item in items
+        item.DateCreated = now.toISOString()
+    end for
+    return items
+end function
+
+sub plexRoutes()
+    tRoute("GET", "/library/sections", 200, tFixture("plex-sections"))
+    tRoute("GET", "/all?type=1", 200, tFixture("plex-movies"))
+    tRoute("GET", "/all?type=2", 200, tFixture("plex-shows"))
+    tRoute("GET", "/library/metadata/", 200, tFixture("plex-movies"))
+    tRoute("GET", "/allLeaves", 200, tFixture("plex-episodes"))
+    tRoute("GET", "/library/onDeck", 200, tFixture("plex-ondeck"))
+    tRoute("GET", "/similar", 200, tFixture("plex-movies"))
+    tRoute("GET", "/recentlyAdded", 200, tFixture("plex-movies"))
+end sub
+
+sub embyRoutes()
+    tRoute("GET", "/Users/user-1/Views", 200, tFixture("emby/views"))
+    tRoute("GET", "IncludeItemTypes=Movie", 200, tFixture("emby/movies-page-1"))
+    tRoute("GET", "StartIndex=60", 200, tFixture("emby/movies-page-2"))
+    tRoute("GET", "IncludeItemTypes=Series", 200, tFixture("emby/series-page"))
+    tRoute("GET", "/Items/Resume?IncludeItemTypes=Movie", 200, {Items: [tFixture("emby/item-movie")], TotalRecordCount: 1})
+    tRoute("GET", "/Items/Resume?IncludeItemTypes=Episode", 200, tFixture("emby/resume"))
+    tRoute("GET", "/Shows/NextUp", 200, tFixture("emby/nextup"))
+    tRoute("GET", "/Items/Latest?ParentId=lib-movies", 200, newlyAdded("emby/latest-movies"))
+    tRoute("GET", "/Items/Latest?ParentId=lib-shows", 200, newlyAdded("emby/latest-episodes"))
+    tRoute("GET", "Filters=IsFavorite", 200, tFixture("emby/favorites"))
+    tRoute("GET", "/Items/101?", 200, tFixture("emby/item-movie"))
+    tRoute("GET", "/Items/200?", 200, tFixture("emby/series-page").Items[0])
+    tRoute("GET", "/Shows/200/Episodes", 200, tFixture("emby/episodes"))
+end sub
+
+' ---- One list from two servers ----
+
+sub togetherTests()
+    plex = msCard({title: "Arrival", year: 2016, tmdbId: "329865", ratingKey: "7", playKey: "7", playOffset: 100, seenAt: 50, overview: "Plex's"})
+    emby = msCard({title: "Arrival", year: 2016, tmdbId: "329865", embyKey: "emby-8d3c:101", playKey: "emby-8d3c:101", playOffset: 900, seenAt: 90, overview: "Emby's"})
+    out = msCardsTogether([plex], [emby])
+    tEqual(out.count(), 1, "one title, shown once")
+    tEqual([out[0].ratingKey, out[0].embyKey], ["7", "emby-8d3c:101"], "with both copies")
+    tEqual([out[0].overview, out[0].playKey], ["Plex's", "7"], "the first one's details stay")
+    plex = msCard({title: "Arrival", year: 2016, tmdbId: "329865", ratingKey: "7", playKey: "7", playOffset: 100, seenAt: 50})
+    out = msCardsTogether([plex], [emby], true)
+    tEqual([out[0].playKey, out[0].playOffset, out[0].seenAt], ["emby-8d3c:101", 900, 90], "the place watched last wins")
+    out = msCardsTogether([emby], [msCard({title: "Arrival", year: 2016, tmdbId: "329865", ratingKey: "7"})])
+    tEqual([out.count(), out[0].ratingKey], [1, "7"], "either way round")
+    other = msCard({title: "Arrival", year: 1996, tmdbId: "12345", embyKey: "emby-8d3c:1"})
+    tEqual(msCardsTogether([plex], [other]).count(), 2, "another film of the same name is another title")
+    show = msCard({kind: "series", title: "Prairie Doctors", ratingKey: "201"})
+    tCheck(msSameShown(show, msCard({kind: "series", title: "Prairie Doctors", embyKey: "e"})), "an episode's card goes by its show's name")
+    tCheck(not msSameShown(show, msCard({kind: "movie", title: "Prairie Doctors", embyKey: "e"})), "a movie is not a show")
+    tCheck(not msSameShown(show, msCard({kind: "series", title: "Prairie Doctors", year: 2020, embyKey: "e"})), "a year is a year")
+    tCheck(not msSameShown(msCard({title: "Heat", ratingKey: "1"}), msCard({title: "Heat", year: 1995, embyKey: "e"})), "a movie needs its year")
+    list = [1, 2, 4]
+    msInsert(list, 2, 3)
+    tEqual(list, [1, 2, 3, 4], "put in its place")
+    msInsert(list, 0, 0)
+    tEqual(list, [0, 1, 2, 3, 4], "or first")
+end sub
+
+sub goingTests()
+    a = msCard({title: "A", year: 2001, ratingKey: "1", seenAt: 100})
+    b = msCard({title: "B", year: 2002, ratingKey: "2", seenAt: 0})
+    c = msCard({title: "C", year: 2003, embyKey: "emby-8d3c:3", seenAt: 200})
+    d = msCard({title: "D", year: 2004, embyKey: "emby-8d3c:4", seenAt: 50})
+    tEqual(fieldOf(msGoingTogether([a, b], [c, d]), "title"), ["C", "A", "D", "B"], "watched last first, up next behind")
+    tEqual(fieldOf(msGoingTogether([b, a], []), "title"), ["B", "A"], "one server's list is left as it came")
+    tEqual(fieldOf(msGoingTogether([], [d, c]), "title"), ["D", "C"], "the other's too")
+    ' Taken off Continue Watching, and back once watched after that.
+    items = [{ratingKey: "emby-8d3c:212", showKey: "emby-8d3c:200", seenAt: 1000}, {ratingKey: "emby-8d3c:101", showKey: "", seenAt: 1000}]
+    tEqual(msGoingKey(items[0]), "emby-8d3c:200", "an episode goes by its show")
+    tEqual(msGoingKey(items[1]), "emby-8d3c:101", "a movie by itself")
+    hidden = msGoingHide(invalid, "emby-8d3c:200", 1500)
+    tEqual(fieldOf(msGoingVisible(items, hidden), "ratingKey"), ["emby-8d3c:101"], "gone")
+    items[0].seenAt = 1600
+    tEqual(msGoingVisible(items, hidden).count(), 2, "back once watched again")
+    tEqual(msGoingVisible(items, invalid).count(), 2, "nothing taken off")
+    for i = 1 to 60
+        hidden = msGoingHide(hidden, "emby-8d3c:" + i.toStr(), 2000 + i)
+    end for
+    tEqual(hidden.count(), 50, "fifty at most")
+    tCheck(hidden["emby-8d3c:60"] <> invalid and hidden["emby-8d3c:200"] = invalid, "the newest")
+    hidden = msGoingHide(hidden, "emby-8d3c:60", 9999)
+    tEqual([hidden.count(), hidden["emby-8d3c:60"]], [50, 9999], "again only moves its time")
+end sub
+
+' ---- Play buttons ----
+
+function titleAnswer() as object
+    movie = {viewOffset: 0, duration: 6000, seenAt: 10, ratingKey: "7"}
+    copy = {viewOffset: 1200, duration: 6000, seenAt: 20, ratingKey: "emby-8d3c:101"}
+    return {card: msCard({title: "Arrival", ratingKey: "7", embyKey: "emby-8d3c:101"}), movie: movie, nextUp: invalid, embyMovie: copy, embyNext: invalid}
+end function
+
+sub buttonTests()
+    title = titleAnswer()
+    buttons = msPlayButtons(title)
+    tEqual(fieldOf(buttons, "id"), ["emby", "plex"], "one each, by server name")
+    tEqual(fieldOf(buttons, "label"), [msPlayLabel("Emby", 1200, 6000, 0, 0), msPlayLabel("Plex", 0, 6000, 0, 0)], "each with its own place")
+    tCheck(instr(1, buttons[0].label, "Resume") = 1 and instr(1, buttons[0].label, "Emby") > 0, "resume from Emby")
+    tEqual(msResumeCopy(title).ratingKey, "emby-8d3c:101", "the one part way")
+    title.movie.viewOffset = 600
+    title.movie.seenAt = 30
+    tEqual(msResumeCopy(title).ratingKey, "7", "or the one watched last")
+    title.card.embyKey = ""
+    tEqual(fieldOf(msPlayButtons(title), "id"), ["plex"], "Plex alone")
+    title.card.ratingKey = ""
+    tEqual(msPlayButtons(title), [], "on no server")
+    tEqual(msResumeCopy(title), invalid, "nothing to resume")
+    e = {viewOffset: 0, duration: 2700, seenAt: 0, season: 1, episode: 2, ratingKey: "emby-8d3c:212"}
+    show = {card: msCard({kind: "series", title: "Show", embyKey: "emby-8d3c:200"}), movie: invalid, nextUp: invalid, embyMovie: invalid, embyNext: e}
+    tEqual(fieldOf(msPlayButtons(show), "label"), ["Play S1 E2 from Emby"], "the next episode")
+    tEqual(msMarkRequest("watched", ["7", ""]), {op: "plexMark", mark: "watched", ratingKey: "7", hide: ""}, "a Plex title is marked as before")
+    tEqual(msMarkRequest("watched", ["7", "emby-8d3c:101"]).keys, ["7", "emby-8d3c:101"], "every copy")
+    tEqual(msMarkRequest("removeContinue", ["emby-8d3c:212"], "emby-8d3c:200").hide, "emby-8d3c:200", "by its show")
+    resetTask(plexStore())
+    tEqual(msMarkFailed(), "Plex did not take that change. Try again.", "as it always said")
+    resetTask(embyStore())
+    tEqual(msMarkFailed(), "Emby did not take that change. Try again.", "Emby's")
+    resetTask(bothStore())
+    tEqual(msMarkFailed(), "A media server did not take that change. Try again.", "either")
+end sub
+
+' ---- For You ----
+
+sub homeTests()
+    resetTask(embyStore())
+    embyRoutes()
+    result = runOp({op: "home", kind: "movie"})
+    going = rowNamed(result.rows, "Continue Watching")
+    tEqual(fieldOf(going.cards, "title"), ["Arrival"], "Emby's part-way film")
+    tEqual([going.cards[0].badge, going.cards[0].playKey], ["On Emby", "emby-8d3c:101"], "says where, and plays there")
+    tEqual(fieldOf(rowNamed(result.rows, "New in Your Library").cards, "title"), ["Dune: Part Two"], "what Emby added")
+    tEqual(rowNamed(result.rows, "New in Your Library").cards[0].badge, "New", "marked new")
+    tEqual(rowNamed(result.rows, "Watchlist").cards.count(), 2, "favorites are the watchlist")
+    tCheck(result.silent = invalid, "everyone answered")
+    tEqual(tRequests("plex").count(), 0, "Plex is not asked")
+    tEqual(tRequests("token-secret").count(), 0, "no token in any address")
+    result = runOp({op: "home", kind: "series"})
+    going = rowNamed(result.rows, "Continue Watching")
+    tEqual(fieldOf(going.cards, "title"), ["Breaking Bad"], "a show once, by its name")
+    tEqual(going.cards[0].playKey, "emby-8d3c:212", "at the episode part way")
+    ' Taken off this Roku's list, it is gone until watched again.
+    msStoreWrite({embyHidden: msGoingHide(invalid, "emby-8d3c:200", msNow() + 86400)})
+    result = runOp({op: "home", kind: "series"})
+    tEqual(rowNamed(result.rows, "Continue Watching"), invalid, "taken off")
+    ' Both servers.
+    resetTask(bothStore())
+    plexRoutes()
+    embyRoutes()
+    result = runOp({op: "home", kind: "movie"})
+    going = rowNamed(result.rows, "Continue Watching")
+    tEqual(fieldOf(going.cards, "title"), ["Arrival", "Northern Static"], "from both, watched last first")
+    tEqual(fieldOf(going.cards, "badge"), ["On Media Server", "On Media Server"], "several servers go by one name")
+    tEqual(m.silent, invalid, "nobody silent")
+    ' The same film on both is shown once.
+    resetTask(bothStore())
+    plexRoutes()
+    embyRoutes()
+    same = tFixture("emby/item-movie")
+    same.Name = "Northern Static"
+    same.ProductionYear = 2023
+    same.ProviderIds = {Tmdb: "900102"}
+    tRoute("GET", "/Items/Resume?IncludeItemTypes=Movie", 200, {Items: [same]})
+    result = runOp({op: "home", kind: "movie"})
+    going = rowNamed(result.rows, "Continue Watching")
+    tEqual([going.cards.count(), going.cards[0].ratingKey, going.cards[0].embyKey], [1, "102", "emby-8d3c:101"], "once, knowing both copies")
+    tEqual(going.cards[0].playKey, "emby-8d3c:101", "where it was watched last")
+end sub
+
+sub favoriteTests()
+    resetTask(plexStore())
+    tEqual(embyFavorites("movie"), [], "none without Emby")
+    tEqual(embyHomePaths("movie"), [], "no paths either")
+    tEqual(embyGoing("movie"), [], "nor Continue Watching")
+    askHomeRest([], [], [], "movie")
+    tEqual(tRequests().count(), 0, "nothing asked")
+    resetTask(embyStore())
+    embyRoutes()
+    tEqual(fieldOf(embyFavorites("movie"), "embyKey"), ["emby-8d3c:101", "emby-8d3c:102"], "the favorite films")
+    tEqual(embyFavorites("series"), [], "no show among them")
+    tEqual(embyHomePaths("show").count(), 4, "shows ask what is up next too")
+    tRoute("POST", "/FavoriteItems/101", 200, tFixture("emby/favorite"))
+    tCheck(runOp({op: "embyWatch", key: "emby-8d3c:101", on: true}).ok, "added")
+    tEqual(tRequests("/FavoriteItems/")[0].method, "POST", "by posting it")
+    tCheck(not runOp({op: "embyWatch", key: "emby-8d3c:101", on: false}).ok, "Emby did not take it")
+    tEqual(tRequests("/FavoriteItems/")[1].method, "DELETE", "taken off by deleting it")
+    result = opEmbyWatch({kind: "movie", tmdbId: "329865", title: "Arrival", year: 2016, on: true})
+    tCheck(result.ok, "found by its id when the card has no key")
+    tCheck(not opEmbyWatch({kind: "series", tmdbId: "1", title: "Nothing", year: 1, on: true}).ok, "not on Emby")
+end sub
+
+' ---- Library ----
+
+sub libraryTests()
+    resetTask(embyStore())
+    embyRoutes()
+    page = runOp({op: "library", kind: "movie", sources: invalid})
+    tCheck(page.ok, "a page")
+    tEqual(fieldOf(tRequests("/Items?ParentId=lib-movies"), "method"), ["GET"], "one page of one library")
+    source = {id: "lib-movies", emby: true, offset: 0, page: 1, done: false, buffer: []}
+    tRoute("GET", "ParentId=lib-movies", 200, {Items: tFixture("emby/movies-page-1").Items, TotalRecordCount: 61})
+    freshTask()
+    embyBatch(source, "movie")
+    tEqual([source.buffer.count(), source.offset, source.done], [2, 60, false], "more to come")
+    tRoute("GET", "StartIndex=60", 200, {Items: tFixture("emby/movies-page-2").Items, TotalRecordCount: 61})
+    embyBatch(source, "movie")
+    tEqual([source.buffer.count(), source.done], [1, true], "the last page says so")
+    tRoute("GET", "ParentId=lib-movies", 500, invalid)
+    source = {id: "lib-movies", emby: true, offset: 0, page: 1, done: false, buffer: []}
+    embyBatch(source, "movie")
+    tEqual([source.buffer.count(), source.done], [0, true], "a server that is away ends its part")
+    ' Switched-off libraries are not read.
+    store = embyStore()
+    store.emby.libraries = ["lib-shows"]
+    resetTask(store)
+    embyRoutes()
+    tEqual(embyViewsOnce().count(), 1, "one left on")
+    tEqual(embyViewsOnce().count(), 1, "still one")
+    tEqual(tRequests("/Views").count(), 1, "read once for the request")
+    tEqual(embyIndexPaths("movie"), [], "no film library")
+    tEqual(embyIndexPaths("show").count(), 1, "one of shows")
+    tEqual(plexPagePath({id: "4", offset: 60}, "1"), "/library/sections/4/all?type=1&sort=title&includeGuids=1&X-Plex-Container-Start=60&X-Plex-Container-Size=60", "Plex's page, as before")
+end sub
+
+sub indexTests()
+    resetTask(bothStore())
+    plexRoutes()
+    embyRoutes()
+    result = runOp({op: "plexIndex", kind: "movie"})
+    tCheck(result.ok and result.index <> invalid and result.embyIndex <> invalid, "both libraries in short")
+    cards = [msCard({title: "Arrival", year: 2016, tmdbId: "329865", playlistId: "9"})]
+    tEqual(msPlexLink(cards, result.embyIndex, "embyKey"), 1, "a playlist title finds its Emby copy")
+    tEqual(cards[0].embyKey, "emby-8d3c:101", "that one")
+    resetTask(embyStore())
+    embyRoutes()
+    result = runOp({op: "plexIndex", kind: "series"})
+    tCheck(result.ok and result.index = invalid and result.embyIndex <> invalid, "Emby's alone")
+    tEqual(embyLibrary("show").count(), 1, "the shows")
+    tEqual(plexLibraryPaths("movie"), [], "no Plex library")
+    resetTask({})
+    tCheck(not runOp({op: "plexIndex", kind: "movie"}).ok, "nothing without a server")
+end sub
+
+' ---- Search ----
+
+sub searchTests()
+    tCheck(msNamedLike("Harry Potter and the Goblet of Fire", "potter goblet"), "every word is in the name")
+    tCheck(not msNamedLike("Arrival", "potter"), "another title")
+    resetTask(embyStore())
+    embyRoutes()
+    result = runOp({op: "search", kind: "movie", query: "arrival"})
+    tCheck(result.ok, "searched")
+    asked = tRequests("SearchTerm=")
+    tEqual(asked.count(), 1, "one search")
+    found = cardTitles(result)
+    tEqual(found, ["Arrival"], "only what matches, whatever Emby gave back")
+    resetTask(bothStore())
+    plexRoutes()
+    embyRoutes()
+    result = runOp({op: "search", kind: "movie", query: "arrival"})
+    tCheck(tRequests("SearchTerm=").count() = 1 and tRequests("&title=arrival").count() = 2, "every library is searched")
+    result = runOp({op: "collection", id: "christmas"})
+    tCheck(result.ok and tRequests("SearchTerm=").count() > 1, "holiday titles too")
+end sub
+
+function cardTitles(result as object) as object
+    out = []
+    for each row in msArray(result.rows)
+        for each card in row.cards
+            out.push(card.title)
+        end for
+    end for
+    for each card in msArray(result.cards)
+        out.push(card.title)
+    end for
+    return out
+end function
+
+' ---- A title page ----
+
+sub titleTests()
+    tEqual([cardPlexType({kind: "series"}), cardPlexType({kind: "movie"})], ["show", "movie"], "as the servers name them")
+    resetTask(embyStore())
+    embyRoutes()
+    result = runOp({op: "title", card: msCard({title: "Arrival", year: 2016, embyKey: "emby-8d3c:101"})})
+    tEqual([result.embyMovie.ratingKey, result.embyMovie.viewOffset], ["emby-8d3c:101", 1200], "Emby's copy and its place")
+    tEqual([result.card.tmdbId, result.card.overview <> ""], ["329865", true], "the card learns what Emby knows")
+    tEqual(result.movie, invalid, "no Plex copy")
+    tEqual(result.details.minutes, 115, "its length")
+    tEqual(fieldOf(msPlayButtons(result), "label"), [msPlayLabel("Emby", 1200, 6942, 0, 0)], "one button")
+    ' From a card that names no copy: found by its id.
+    result = runOp({op: "title", card: msCard({title: "Arrival", year: 2016, tmdbId: "329865"})})
+    tEqual(result.card.embyKey, "emby-8d3c:101", "found")
+    result = runOp({op: "title", card: msCard({title: "Nothing Like It", year: 2016, tmdbId: "1"})})
+    tEqual([result.card.embyKey, result.embyMovie], ["", invalid], "not on Emby")
+    ' A show.
+    result = runOp({op: "title", card: msCard({kind: "series", title: "Breaking Bad", year: 2008, embyKey: "emby-8d3c:200"})})
+    tEqual(result.embyNext.ratingKey, "emby-8d3c:212", "the episode part way")
+    tCheck(result.episodes.count() >= 2 and instr(1, result.episodes[0].still, "http://emby.test:8096/emby/Items/") = 1, "stills come from Emby")
+    tEqual(instr(1, result.episodes[0].still, "token"), 0, "without its token")
+    ' On both.
+    resetTask(bothStore())
+    plexRoutes()
+    embyRoutes()
+    result = runOp({op: "title", card: msCard({title: "Arrival", year: 2016, tmdbId: "329865", ratingKey: "101", embyKey: "emby-8d3c:101"})})
+    tEqual(fieldOf(msPlayButtons(result), "id"), ["emby", "plex"], "a button each")
+    ' Gone from Emby while Emby answers: no button for it. Away: the card keeps its copy.
+    tRoute("GET", "/Items/101?", 404, invalid)
+    result = runOp({op: "title", card: msCard({title: "Arrival", year: 2016, tmdbId: "329865", embyKey: "emby-8d3c:101"})})
+    tEqual(result.card.embyKey, "", "gone")
+    tRoute("GET", "/Items/101?", 0, invalid)
+    result = runOp({op: "title", card: msCard({title: "Arrival", year: 2016, tmdbId: "329865", embyKey: "emby-8d3c:101"})})
+    tEqual(result.card.embyKey, "emby-8d3c:101", "only away")
+    resetTask(plexStore())
+    askTitleAhead(msCard({title: "Arrival"}))
+    tEqual(embyTitleFirst(msCard({title: "Arrival", embyKey: "x"})), invalid, "no Emby, no copy")
+    tEqual(embyTitleRest(msCard({title: "Arrival"}), invalid).episodes, [], "nor episodes")
+    tEqual(tRequests().count(), 0, "and nothing asked")
+    ' Episodes on both: one list, each knowing its copies.
+    p = [{season: 1, episode: 1, ratingKey: "1", duration: 2700, viewOffset: 0, viewCount: 0, seenAt: 10}, {season: 2, episode: 1, ratingKey: "3", duration: 2700, viewOffset: 0, viewCount: 0, seenAt: 0}]
+    e = [{season: 1, episode: 1, ratingKey: "emby-8d3c:1", duration: 2710, viewOffset: 300, viewCount: 0, seenAt: 20}, {season: 1, episode: 2, ratingKey: "emby-8d3c:2", duration: 2700, viewOffset: 0, viewCount: 1, seenAt: 5}]
+    both = msEpisodesTogether(p, e)
+    tEqual(fieldOf(both, "ratingKey"), ["1", "emby-8d3c:2", "3"], "in order, once each")
+    tEqual([both[0].embyKey, both[0].viewOffset], ["emby-8d3c:1", 300], "the place seen last")
+    tEqual(msEpisodesTogether([], e).count(), 2, "Emby's alone")
+end sub
+
+' ---- The request server ----
+
+sub readyTests()
+    store = embyStore()
+    store.append({seerrUrl: "http://seerr.test:5055", seerrCookie: "connect.sid=s", seerrKind: "Emby", board: {waiting: ["movie:900110"], ready: [], dismissed: []}})
+    resetTask(store)
+    embyRoutes()
+    tRoute("GET", "/api/v1/auth/me", 200, tFixture("seerr-me"))
+    tRoute("GET", "/api/v1/request?", 200, {results: [{id: 1, type: "movie", status: 2, media: {tmdbId: 900110, status: 5}}]})
+    detail = tFixture("seerr-movie")
+    detail.id = 329865
+    detail.title = "Arrival"
+    detail.releaseDate = "2016-11-11"
+    tRoute("GET", "/api/v1/movie/900110", 200, detail)
+    result = runOp({op: "ready"})
+    tEqual(msStoreRead().board.ready.count(), 1, "ready once Emby has it")
+    tCheck(embyHas(msCard({title: "Arrival", year: 2016, tmdbId: "329865"})), "Emby has it")
+    tCheck(not embyHas(msCard({title: "Arrival", year: 2016, tmdbId: "55"})), "not another film of the name")
+    store.board = {waiting: ["movie:900110"], ready: [], dismissed: []}
+    resetTask(store)
+    embyRoutes()
+    tRoute("GET", "/api/v1/auth/me", 200, tFixture("seerr-me"))
+    tRoute("GET", "/api/v1/request?", 200, {results: [{id: 1, type: "movie", status: 2, media: {tmdbId: 900110, status: 5}}]})
+    tRoute("GET", "/api/v1/movie/900110", 200, tFixture("seerr-movie"))
+    runOp({op: "ready"})
+    board = msStoreRead().board
+    tEqual([board.ready.count(), board.waiting], [0, ["movie:900110"]], "still waiting until Emby has it")
+end sub
+
+sub requestSignInTests()
+    resetTask(plexStore())
+    tEqual(seerrEmbySignIn("http://seerr.test", "x").message, "Sign in to Emby first.", "needs an Emby sign-in")
+    resetTask(embyStore())
+    tEqual(runOp({op: "seerrSignIn", address: "http://seerr.test:5055", kind: "Emby", password: "p"}).message, "The server cannot be reached right now.", "away")
+    tRoute("POST", "/api/v1/auth/jellyfin", 200, {id: 1}, [{"set-cookie": "connect.sid=s%3Aabc; Path=/; HttpOnly"}])
+    result = runOp({op: "seerrSignIn", address: "http://seerr.test:5055", kind: "Emby", password: "pa""ss"})
+    tCheck(result.ok, "signed in")
+    asked = tRequests("/auth/jellyfin")
+    tEqual(ParseJson(asked[asked.count() - 1].body), {username: "alex", password: "pa""ss"}, "as the Emby user")
+    store = msStoreRead()
+    tEqual([store.seerrKind, store.seerrUrl], ["Emby", "http://seerr.test:5055"], "remembered as Emby's")
+    tEqual(instr(1, FormatJson(store), "pa"), instr(1, FormatJson(store), "pa""ss"), "the password is not kept")
+    ' An ended session is forgotten, and never renewed with Plex.
+    both = bothStore()
+    both.append({seerrUrl: "http://seerr.test:5055", seerrCookie: "connect.sid=old", seerrKind: "Emby"})
+    resetTask(both)
+    tRoute("GET", "/api/v1/", 401, invalid)
+    m.top.request = {role: "admin"}
+    seerr("GET", "/request?take=1")
+    tEqual(tRequests("/auth/plex").count(), 0, "Plex is not used")
+    tEqual(msStoreRead().seerrCookie, "", "signed out once it is confirmed")
+    ' Refused: the request server says which kind of server it signs in with.
+    resetTask(embyStore())
+    tRoute("POST", "/api/v1/auth/jellyfin", 401, invalid)
+    tRoute("GET", "/api/v1/settings/public", 200, {mediaServerType: 3})
+    tEqual(runOp({op: "seerrSignIn", address: "http://seerr.test:5055", kind: "Emby", password: "p"}).message, msSeerrEmbyRefusal(3), "why")
+    tCheck(msText(msStoreRead().seerrUrl) = "", "nothing kept")
+    ' One refused question is not the end of the session.
+    resetTask(both)
+    tRoute("GET", "/api/v1/auth/me", 200, tFixture("seerr-me"))
+    seerrEmbyEnded({})
+    tEqual(msStoreRead().seerrCookie, "connect.sid=old", "still signed in")
+end sub
+
+' ---- What each screen costs ----
+
+function costOf(store as object, request as object) as object
+    resetTask(store)
+    plexRoutes()
+    embyRoutes()
+    return cost(request)
+end function
+
+' Exact numbers, so a new request or a new wait has to be put here on purpose. sent is requests;
+' waits is how many times the screen waited, a batch counting once.
+sub budgetTests()
+    arrival = msCard({title: "Arrival", year: 2016, tmdbId: "329865", embyKey: "emby-8d3c:101"})
+    onBoth = msCard({title: "Arrival", year: 2016, tmdbId: "329865", embyKey: "emby-8d3c:101", ratingKey: "101"})
+    show = msCard({kind: "series", title: "Breaking Bad", year: 2008, embyKey: "emby-8d3c:200"})
+    checks = [
+        ["home", {op: "home", kind: "movie"}, "6/6 4/2 13/4"]
+        ["home shows", {op: "home", kind: "series"}, "5/5 5/2 11/4"]
+        ["library", {op: "library", kind: "movie"}, "3/3 2/2 5/2"]
+        ["index", {op: "plexIndex", kind: "movie"}, "3/3 2/2 5/2"]
+        ["search", {op: "search", kind: "movie", query: "arrival"}, "3/3 1/1 4/2"]
+        ["title", {op: "title", card: arrival}, "3/3 1/1 4/3"]
+        ["show", {op: "title", card: show}, "2/2 2/1 4/2"]
+        ["title on both", {op: "title", card: onBoth}, "2/2 1/1 3/2"]
+    ]
+    for each check in checks
+        request = check[1]
+        line = ""
+        for each store in [plexStore(), embyStore(), bothStore()]
+            spent = costOf(store, request)
+            line += " " + spent.sent.toStr() + "/" + spent.waits.toStr()
+        end for
+        tEqual(line.trim(), msText(check[2]), check[0] + ": Plex, Emby, both, as sent/waits")
+    end for
+end sub
+
+' ---- One server away ----
+
+sub awayTests()
+    resetTask(bothStore())
+    plexRoutes()
+    result = runOp({op: "home", kind: "movie"})
+    tEqual(result.silent, ["emby-8d3c"], "Emby is named as away")
+    tEqual(fieldOf(rowNamed(result.rows, "Continue Watching").cards, "title"), ["Northern Static"], "Plex's titles still show")
+    resetTask(bothStore())
+    embyRoutes()
+    result = runOp({op: "home", kind: "movie"})
+    tEqual(result.silent, [""], "Plex is")
+    tEqual(fieldOf(rowNamed(result.rows, "Continue Watching").cards, "title"), ["Arrival"], "Emby's still show")
+end sub

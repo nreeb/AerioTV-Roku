@@ -39,6 +39,8 @@ sub resetTask(store as object)
     m.seerrBaseChecked = invalid
     m.ahead = invalid
     m.silent = invalid
+    m.plexSections = invalid
+    m.embyViews = invalid
     m.global = invalid
 end sub
 
