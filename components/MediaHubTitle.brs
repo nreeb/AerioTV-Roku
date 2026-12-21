@@ -284,6 +284,8 @@ sub drawSections()
     if m.seasonNow = invalid or m.seasonCard <> card.key
         m.seasonNow = -1
         if result.nextUp <> invalid then m.seasonNow = result.nextUp.season
+        entry = msEpisodeEntry(result.episodes)
+        if entry >= 0 then m.seasonNow = result.episodes[entry].season
         if m.seasonNow < 0 and m.seasonChoices.count() > 0 then m.seasonNow = m.seasonChoices[0].number
     end if
     m.seasonCard = card.key
@@ -333,6 +335,7 @@ sub drawSeasonPills()
     end for
     m.seasonPills.content = content
     m.seasonPills.jumpToRowItem = [0, at]
+    m.seasonAt = at
 end sub
 
 sub drawEpisodes()
@@ -353,6 +356,9 @@ sub drawEpisodes()
         row.createChild("ContentNode").addFields({episode: m.shownEpisodes[i]})
         if m.title.nextUp <> invalid and m.shownEpisodes[i].ratingKey = m.title.nextUp.ratingKey then at = i
     end for
+    entry = msEpisodeEntry(m.shownEpisodes)
+    if entry >= 0 then at = entry
+    m.episodeAt = at
     m.episodeRow.content = content
     m.episodeRow.visible = m.shownEpisodes.count() > 0
     if m.episodeRow.visible then m.episodeRow.jumpToRowItem = [0, at]
@@ -455,8 +461,14 @@ end sub
 
 sub focusStop(index as integer)
     if index < 0 or index >= m.titleStops.count() then return
+    before = m.stopAt
     m.stopAt = index
     name = m.titleStops[index]
+    ' Coming from another row: the first button, the season shown, and from above the episode to watch
+    ' next. Up from the cast returns to the episode that was left.
+    if name = "buttons" and before > index then m.buttons.focusIndex = 0
+    if name = "seasonPills" and before <> index then m.seasonPills.jumpToRowItem = [0, m.seasonAt]
+    if name = "episodeRow" and before < index then m.episodeRow.jumpToRowItem = [0, m.episodeAt]
     offset = 0
     if index > 0 then offset = m.stopTops[index] - 120
     if offset < 0 then offset = 0
