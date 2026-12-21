@@ -161,15 +161,16 @@ function embyTitleFirst(card as object) as dynamic
     return item
 end function
 
-' The rest of Emby's part of the page: {movie, episodes, nextUp}. Finds the copy when the card did
+' The rest of Emby's part of the page: {movie, episodes, nextUp, overview}. Finds the copy when the card did
 ' not name one, by the rule every match uses.
 function embyTitleRest(card as object, copy as dynamic) as object
-    out = {movie: invalid, episodes: [], nextUp: invalid}
+    out = {movie: invalid, episodes: [], nextUp: invalid, overview: ""}
     if not msHasEmby(m.store) then return out
     if msText(card.embyKey) = ""
         found = msMatch(embySearch(msSearchTitle(card.title), cardPlexType(card), 50), card)
         if found = invalid then return out
         card.embyKey = found.ratingKey
+        out.overview = msText(found.overview)
         if card.tmdbId = "" then card.tmdbId = found.tmdbId
     end if
     if card.kind = "series"

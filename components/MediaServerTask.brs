@@ -361,7 +361,7 @@ function opHome(request as object) as object
         if card.kind = kind then onDeck.push(card)
     end for
     views = embyViewsOnce()
-    onDeck = msGoingTogether(onDeck, embyGoing(plexType))
+    onDeck = msGoingTogether(embyGoing(plexType), onDeck)
     ' Plex's partly watched titles and the playlist's, one from each in turn.
     playlistGoing = []
     for each card in playlistProgressCards(request)
@@ -698,11 +698,11 @@ function opLibrary(request as object) as object
         ' A playlist category lists that category's titles only; the media servers have none.
         if category = ""
             askTogether(["/library/sections"], [embyViewsPath()])
-            for each section in plexSectionsOn()
-                if section.kind = plexType then sources.push({id: section.id, offset: 0, page: 1, done: false, buffer: []})
-            end for
             for each view in embyViewsOnce()
                 if view.kind = plexType then sources.push({id: view.id, emby: true, offset: 0, page: 1, done: false, buffer: []})
+            end for
+            for each section in plexSectionsOn()
+                if section.kind = plexType then sources.push({id: section.id, offset: 0, page: 1, done: false, buffer: []})
             end for
         end if
         playlist = m.top.playlist
@@ -814,13 +814,13 @@ function opCollection(request as object) as object
         embyPaths.append(embySearchPaths(word, "movie", 40))
     end for
     askTogether(paths, embyPaths)
-    for each path in paths
-        for each card in plexCards(path)
+    for each path in embyPaths
+        for each card in embyCards(embyItems(path))
             if msCollectionMatches(collection, card.title) then mine.push(card)
         end for
     end for
-    for each path in embyPaths
-        for each card in embyCards(embyItems(path))
+    for each path in paths
+        for each card in plexCards(path)
             if msCollectionMatches(collection, card.title) then mine.push(card)
         end for
     end for
@@ -1121,11 +1121,11 @@ function opSearch(request as object) as object
         if section.kind = plexType then paths.push("/library/sections/" + section.id + "/all?type=" + number + "&title=" + msEncode(query) + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=40")
     end for
     askTogether(paths, embySearchPaths(query, plexType, 40))
-    for each path in paths
-        mine.append(plexCards(path))
-    end for
     for each card in embyCards(embySearch(query, plexType, 40))
         if msNamedLike(card.title, query) then mine.push(card)
+    end for
+    for each path in paths
+        mine.append(plexCards(path))
     end for
     playlist = playlistCards(kind, query)
     others = []
@@ -1182,15 +1182,19 @@ function opTitle(request as object) as object
     mediaType = "movie"
     if card.kind = "series" then mediaType = "tv"
     askTitleAhead(card)
-    ' A media server title may arrive without its TMDB id.
+    ' A media server title may arrive without its TMDB id. The first server by name is read first.
+    plexOverview = ""
+    embyCopy = embyTitleFirst(card)
     if card.ratingKey <> "" and card.tmdbId = ""
         found = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "?includeGuids=1"))
         if found.count() > 0
             card.tmdbId = found[0].tmdbId
-            if card.overview = "" then card.overview = found[0].overview
+            if card.overview = ""
+                plexOverview = found[0].overview
+                card.overview = plexOverview
+            end if
         end if
     end if
-    embyCopy = embyTitleFirst(card)
     if msHasSeerr(m.store)
         if card.tmdbId = ""
             ' The same rule as every other match: a name needs its year, and a name two titles
@@ -1249,7 +1253,8 @@ function opTitle(request as object) as object
         if related.count() = 0 and card.ratingKey <> "" then related = plexCards("/library/metadata/" + card.ratingKey + "/similar?count=20")
     end if
     embyPart = embyTitleRest(card, embyCopy)
-    episodes = msEpisodesTogether(episodes, embyPart.episodes)
+    if plexOverview <> "" and embyPart.overview <> "" then card.overview = embyPart.overview
+    episodes = msEpisodesTogether(embyPart.episodes, episodes)
     ' Episode stills, 16:9, for the strip.
     for each e in episodes
         e.still = ""
@@ -1269,11 +1274,11 @@ function opTitle(request as object) as object
         if hit <> invalid then card.playlistId = hit.playlistId
     end if
     card.badge = msBadge(card)
+    if details.minutes = 0 and embyPart.movie <> invalid then details.minutes = embyPart.movie.duration \ 60
     result = {ok: true, card: card, seasons: seasons, episodes: episodes, nextUp: nextUp, movie: movie, details: msMergeDetails(details, plexDetails), related: related}
     if msHasEmby(m.store)
         result.embyMovie = embyPart.movie
         result.embyNext = embyPart.nextUp
-        if result.details.minutes = 0 and embyPart.movie <> invalid then result.details.minutes = embyPart.movie.duration \ 60
     end if
     return result
 end function

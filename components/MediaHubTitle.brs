@@ -346,7 +346,7 @@ sub drawEpisodes()
     opensAt = msPageEpisode(m.title)
     for i = 0 to m.shownEpisodes.count() - 1
         row.createChild("ContentNode").addFields({episode: m.shownEpisodes[i]})
-        if opensAt <> invalid and (m.shownEpisodes[i].ratingKey = opensAt.ratingKey or msText(m.shownEpisodes[i].embyKey) = opensAt.ratingKey) then at = i
+        if opensAt <> invalid and (m.shownEpisodes[i].ratingKey = opensAt.ratingKey or msText(m.shownEpisodes[i].plexKey) = opensAt.ratingKey) then at = i
     end for
     m.episodeRow.content = content
     m.episodeRow.visible = m.shownEpisodes.count() > 0

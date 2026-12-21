@@ -11,8 +11,8 @@ function msSameShown(left as object, right as object) as boolean
     return msCleanTitle(left.title) <> "" and msCleanTitle(left.title) = msCleanTitle(right.title)
 end function
 
-' Two servers' cards as one list, the second's titles joining the first's. For Continue Watching
-' the place and the server watched last win.
+' Two servers' cards as one list, the second's titles joining the first's. The first server by name
+' names a title both have. For Continue Watching the place and the server watched last win.
 function msCardsTogether(first as object, second as object, going = false as boolean) as object
     out = []
     out.append(first)
@@ -24,9 +24,10 @@ function msCardsTogether(first as object, second as object, going = false as boo
         if same = invalid
             out.push(card)
         else
-            for each name in ["embyKey", "ratingKey", "tmdbId", "poster", "overview"]
+            for each name in ["ratingKey", "tmdbId", "poster", "overview"]
                 if msText(same[name]) = "" then same[name] = card[name]
             end for
+            msTakeEmbyKey(same, card)
             if going and msNumber(card.seenAt) > msNumber(same.seenAt)
                 for each name in ["playKey", "playOffset", "progress", "subtitle", "seenAt"]
                     same[name] = card[name]
@@ -39,9 +40,10 @@ function msCardsTogether(first as object, second as object, going = false as boo
 end function
 
 ' Continue Watching from both servers, the one watched last first. A server's episodes up next have
-' no time of their own and keep their order behind those. One server's list is left as it came.
-function msGoingTogether(plex as object, emby as object) as object
-    all = msCardsTogether(plex, emby, true)
+' no time of their own and keep their order behind those. Lists come in the servers' name order, so
+' a tie goes to the first. One server's list is left as it came.
+function msGoingTogether(emby as object, plex as object) as object
+    all = msCardsTogether(emby, plex, true)
     if plex.count() = 0 or emby.count() = 0 then return all
     out = []
     for each card in all
@@ -63,18 +65,19 @@ sub msInsert(list as object, at as integer, value as dynamic)
     list[at] = value
 end sub
 
-' A show's episodes from both servers: Plex's, each knowing Emby's copy, and the ones only Emby has.
-' Where the two disagree on how far it was watched, the server that saw it last is right.
-function msEpisodesTogether(plex as object, emby as object) as object
+' A show's episodes from both servers: Emby's, the first by name, each knowing Plex's copy, and the
+' ones only Plex has. Where the two disagree on how far it was watched, the server that saw it last
+' is right.
+function msEpisodesTogether(emby as object, plex as object) as object
     if emby.count() = 0 then return plex
     if plex.count() = 0 then return emby
     byNumber = {}
     out = []
-    for each e in plex
+    for each e in emby
         out.push(e)
         if e.episode > 0 then byNumber[e.season.toStr() + "x" + e.episode.toStr()] = e
     end for
-    for each e in emby
+    for each e in plex
         same = invalid
         if e.episode > 0 then same = byNumber[e.season.toStr() + "x" + e.episode.toStr()]
         if same = invalid
@@ -85,8 +88,8 @@ function msEpisodesTogether(plex as object, emby as object) as object
                 at--
             end while
             msInsert(out, at, e)
-        else if msText(same.embyKey) = ""
-            same.embyKey = e.ratingKey
+        else if msText(same.plexKey) = ""
+            same.plexKey = e.ratingKey
             if e.seenAt > same.seenAt and msSameLength(same.duration, e.duration)
                 same.viewOffset = e.viewOffset
                 same.viewCount = e.viewCount
@@ -177,12 +180,13 @@ function msGoingKeys(title as object) as object
     return out
 end function
 
-' The episode a show's page opens at: the one part way, else the next one, whichever server.
+' The episode a show's page opens at: the one part way, else the next one on the first server that
+' has one.
 function msPageEpisode(title as object) as dynamic
     going = msResumeCopy(title)
     if going <> invalid then return going
-    if title.nextUp <> invalid then return title.nextUp
-    return title.embyNext
+    if title.embyNext <> invalid then return title.embyNext
+    return title.nextUp
 end function
 
 ' An episode's menu on its strip: {id, label, keys} for the mark, {id, label, ratingKey, start} for
@@ -195,12 +199,12 @@ function msEpisodeMenu(e as object) as object
     end if
     items = [mark]
     if e.viewOffset > 0 then items.push({id: "episodeStart", label: "Play from the Start", ratingKey: e.ratingKey, start: 0})
-    if msText(e.embyKey) <> ""
-        mark.keys.push(e.embyKey)
+    if msText(e.plexKey) <> ""
+        mark.keys.push(e.plexKey)
         start = "Play from "
         if e.viewOffset > 0 then start = "Resume from "
-        items.push({id: "episodeStart", label: start + "Emby", ratingKey: e.embyKey, start: e.viewOffset})
-        items.push({id: "episodeStart", label: start + "Plex", ratingKey: e.ratingKey, start: e.viewOffset})
+        items.push({id: "episodeStart", label: start + "Emby", ratingKey: e.ratingKey, start: e.viewOffset})
+        items.push({id: "episodeStart", label: start + "Plex", ratingKey: e.plexKey, start: e.viewOffset})
     end if
     return items
 end function

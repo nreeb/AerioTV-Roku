@@ -146,12 +146,24 @@ sub togetherTests()
     out = msCardsTogether([plex], [emby])
     tEqual(out.count(), 1, "one title, shown once")
     tEqual([out[0].ratingKey, out[0].embyKey], ["7", "emby-8d3c:101"], "with both copies")
-    tEqual([out[0].overview, out[0].playKey], ["Plex's", "7"], "the first one's details stay")
+    tEqual([out[0].overview, out[0].playKey], ["Emby's", "7"], "Emby, first by name, describes it")
+    other = msCard({title: "Arrival", year: 2016, tmdbId: "329865", ratingKey: "7", overview: "Plex's"})
+    tEqual(msCardsTogether([emby], [other])[0].overview, "Emby's", "whichever list came first")
+    other.playlistId = "5"
+    tEqual(msCardsTogether([other], [emby])[0].overview, "Plex's", "a playlist title keeps its own")
     plex = msCard({title: "Arrival", year: 2016, tmdbId: "329865", ratingKey: "7", playKey: "7", playOffset: 100, seenAt: 50})
+    emby.ratingKey = ""
     out = msCardsTogether([plex], [emby], true)
     tEqual([out[0].playKey, out[0].playOffset, out[0].seenAt], ["emby-8d3c:101", 900, 90], "the place watched last wins")
     out = msCardsTogether([emby], [msCard({title: "Arrival", year: 2016, tmdbId: "329865", ratingKey: "7"})])
     tEqual([out.count(), out[0].ratingKey], [1, "7"], "either way round")
+    ' Watched at the same moment, or never: the first server by name plays it.
+    a = msCard({title: "Heat", year: 1995, embyKey: "emby-8d3c:5", playKey: "emby-8d3c:5", seenAt: 50})
+    b = msCard({title: "Heat", year: 1995, ratingKey: "5", playKey: "5", seenAt: 50})
+    out = msGoingTogether([a], [b])
+    tEqual([out.count(), out[0].playKey, out[0].key], [1, "emby-8d3c:5", "plex:5"], "a tie is Emby's, under the key it has on a Plex home")
+    b.seenAt = 60
+    tEqual(msGoingTogether([msCard({title: "Heat", year: 1995, embyKey: "emby-8d3c:5", playKey: "emby-8d3c:5", seenAt: 50})], [b])[0].playKey, "5", "Plex when it was watched there last")
     other = msCard({title: "Arrival", year: 1996, tmdbId: "12345", embyKey: "emby-8d3c:1"})
     tEqual(msCardsTogether([plex], [other]).count(), 2, "another film of the same name is another title")
     show = msCard({kind: "series", title: "Prairie Doctors", ratingKey: "201"})
@@ -171,7 +183,7 @@ sub goingTests()
     b = msCard({title: "B", year: 2002, ratingKey: "2", seenAt: 0})
     c = msCard({title: "C", year: 2003, embyKey: "emby-8d3c:3", seenAt: 200})
     d = msCard({title: "D", year: 2004, embyKey: "emby-8d3c:4", seenAt: 50})
-    tEqual(fieldOf(msGoingTogether([a, b], [c, d]), "title"), ["C", "A", "D", "B"], "watched last first, up next behind")
+    tEqual(fieldOf(msGoingTogether([c, d], [a, b]), "title"), ["C", "A", "D", "B"], "watched last first, up next behind")
     tEqual(fieldOf(msGoingTogether([b, a], []), "title"), ["B", "A"], "one server's list is left as it came")
     tEqual(fieldOf(msGoingTogether([], [d, c]), "title"), ["D", "C"], "the other's too")
     ' Taken off Continue Watching, and back once watched after that.
@@ -225,17 +237,22 @@ sub buttonTests()
     tEqual(msPageEpisode(show).ratingKey, "emby-8d3c:212", "the page opens at Emby's next episode")
     upNext = {viewOffset: 0, ratingKey: "9", season: 3, episode: 1}
     show.nextUp = upNext
-    tEqual(msPageEpisode(show).ratingKey, "9", "or Plex's")
+    tEqual(msPageEpisode(show).ratingKey, "emby-8d3c:212", "the first server by name, not Plex")
+    show.embyNext = invalid
+    tEqual(msPageEpisode(show).ratingKey, "9", "Plex's when Emby has none, or is away")
+    show.embyNext = e
     e.viewOffset = 60
     tEqual(msPageEpisode(show).ratingKey, "emby-8d3c:212", "the one part way comes first")
     ' An episode's own menu.
     part = {ratingKey: "9", viewCount: 0, viewOffset: 60}
     tEqual(fieldOf(msEpisodeMenu(part), "label"), ["Mark as Watched", "Play from the Start"], "as on a Plex home")
     tEqual(fieldOf(msEpisodeMenu({ratingKey: "9", viewCount: 1, viewOffset: 0}), "label"), ["Mark as Unwatched"], "watched")
-    part.embyKey = "emby-8d3c:212"
+    part.ratingKey = "emby-8d3c:212"
+    part.plexKey = "9"
     menu = msEpisodeMenu(part)
     tEqual(fieldOf(menu, "label"), ["Mark as Watched", "Play from the Start", "Resume from Emby", "Resume from Plex"], "on both, from either")
-    tEqual([menu[0].keys, menu[2].ratingKey, menu[2].start], [["9", "emby-8d3c:212"], "emby-8d3c:212", 60], "marked on both")
+    tEqual([menu[0].keys, menu[2].ratingKey, menu[2].start], [["emby-8d3c:212", "9"], "emby-8d3c:212", 60], "marked on both")
+    tEqual([menu[1].ratingKey, menu[3].ratingKey], ["emby-8d3c:212", "9"], "the start plays the first server's copy")
     tEqual(msMarkRequest("watched", ["7", ""]), {op: "plexMark", mark: "watched", ratingKey: "7", hide: ""}, "a Plex title is marked as before")
     tEqual(msMarkRequest("watched", ["7", "emby-8d3c:101"]).keys, ["7", "emby-8d3c:101"], "every copy")
     tEqual(msMarkRequest("removeContinue", ["emby-8d3c:212"], "emby-8d3c:200").hide, "emby-8d3c:200", "by its show")
@@ -292,6 +309,14 @@ sub homeTests()
     going = rowNamed(result.rows, "Continue Watching")
     tEqual([going.cards.count(), going.cards[0].ratingKey, going.cards[0].embyKey], [1, "102", "emby-8d3c:101"], "once, knowing both copies")
     tEqual(going.cards[0].playKey, "emby-8d3c:101", "where it was watched last")
+    tCheck(instr(1, going.cards[0].poster, "http://emby.test:8096/emby/Items/") = 1, "with the poster of the first server by name")
+    ' Emby away: Plex's copy, poster and all.
+    resetTask(bothStore())
+    plexRoutes()
+    result = runOp({op: "home", kind: "movie"})
+    going = rowNamed(result.rows, "Continue Watching")
+    tEqual([going.cards[0].playKey, going.cards[0].embyKey], ["102", ""], "Plex's copy when Emby does not answer")
+    tEqual(instr(1, going.cards[0].poster, "emby.test"), 0, "and Plex's poster")
 end sub
 
 sub favoriteTests()
@@ -431,6 +456,23 @@ sub titleTests()
     embyRoutes()
     result = runOp({op: "title", card: msCard({title: "Arrival", year: 2016, tmdbId: "329865", ratingKey: "101", embyKey: "emby-8d3c:101"})})
     tEqual(fieldOf(msPlayButtons(result), "id"), ["emby", "plex"], "a button each")
+    ' A show's episodes on both play from Emby, and from Plex when Emby is away.
+    plexShow = {MediaContainer: {Metadata: [{ratingKey: "9", type: "episode", title: "Pilot", grandparentTitle: "Breaking Bad", grandparentRatingKey: "8", parentIndex: 1, index: 1, duration: 3480000}]}}
+    first = tFixture("emby/episodes").Items[0]
+    plexShow.MediaContainer.Metadata[0].parentIndex = first.ParentIndexNumber
+    plexShow.MediaContainer.Metadata[0].index = first.IndexNumber
+    tRoute("GET", "/library/metadata/8/allLeaves", 200, plexShow)
+    ask = {op: "title", card: msCard({kind: "series", title: "Breaking Bad", year: 2008, tmdbId: "1396", ratingKey: "8", embyKey: "emby-8d3c:200"})}
+    result = runOp(ask)
+    same = invalid
+    for each e in result.episodes
+        if msText(e.plexKey) = "9" then same = e
+    end for
+    tCheck(same <> invalid and msIsEmbyKey(same.ratingKey), "Emby's copy first, knowing Plex's")
+    tCheck(msIsEmbyKey(msPageEpisode(result).ratingKey), "and the page opens on Emby's next one")
+    tRoute("GET", "/Shows/200/Episodes", 0, invalid)
+    result = runOp(ask)
+    tEqual([fieldOf(result.episodes, "ratingKey"), msPageEpisode(result).ratingKey], [["9"], "9"], "Plex's while Emby is away")
     ' Gone from Emby while Emby answers: no button for it. Away: the card keeps its copy.
     tRoute("GET", "/Items/101?", 404, invalid)
     result = runOp({op: "title", card: msCard({title: "Arrival", year: 2016, tmdbId: "329865", embyKey: "emby-8d3c:101"})})
@@ -446,10 +488,16 @@ sub titleTests()
     ' Episodes on both: one list, each knowing its copies.
     p = [{season: 1, episode: 1, ratingKey: "1", duration: 2700, viewOffset: 0, viewCount: 0, seenAt: 10}, {season: 2, episode: 1, ratingKey: "3", duration: 2700, viewOffset: 0, viewCount: 0, seenAt: 0}]
     e = [{season: 1, episode: 1, ratingKey: "emby-8d3c:1", duration: 2710, viewOffset: 300, viewCount: 0, seenAt: 20}, {season: 1, episode: 2, ratingKey: "emby-8d3c:2", duration: 2700, viewOffset: 0, viewCount: 1, seenAt: 5}]
-    both = msEpisodesTogether(p, e)
-    tEqual(fieldOf(both, "ratingKey"), ["1", "emby-8d3c:2", "3"], "in order, once each")
-    tEqual([both[0].embyKey, both[0].viewOffset], ["emby-8d3c:1", 300], "the place seen last")
-    tEqual(msEpisodesTogether([], e).count(), 2, "Emby's alone")
+    both = msEpisodesTogether(e, p)
+    tEqual(fieldOf(both, "ratingKey"), ["emby-8d3c:1", "emby-8d3c:2", "3"], "in order, once each, Emby's copy first by name")
+    tEqual([both[0].plexKey, both[0].viewOffset], ["1", 300], "the place seen last")
+    e[0].plexKey = invalid
+    p[0].seenAt = 30
+    p[0].viewOffset = 900
+    both = msEpisodesTogether(e, p)
+    tEqual([both[0].ratingKey, both[0].viewOffset], ["emby-8d3c:1", 900], "Emby's copy from Plex's place, when that is newer")
+    tEqual(msEpisodesTogether(e, []).count(), 2, "Emby's alone")
+    tEqual(fieldOf(msEpisodesTogether([], p), "ratingKey"), ["1", "3"], "Plex's copies when Emby does not answer")
 end sub
 
 ' ---- The request server ----

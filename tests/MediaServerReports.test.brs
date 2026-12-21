@@ -376,18 +376,18 @@ sub playlistTests()
     routes()
     request = {op: "playlistPlayed", kind: "movie", title: "Arrival", year: 2016, tmdbId: "329865", position: 600, duration: 6942, state: "playing"}
     result = runOp(request)
-    tEqual(fieldOf(result.target.copies, "key"), ["7", "emby-8d3c:101"], "found on both")
+    tEqual(fieldOf(result.target.copies, "key"), ["emby-8d3c:101", "7"], "found on both, by server name")
     tEqual([tRequests("/:/timeline").count(), tRequests("/Sessions/Playing").count()], [1, 1], "both told")
     request.target = result.target
     request.state = "stopped"
     before = tRequests().count()
     result = runOp(request)
-    tEqual(sentSince(before), ["GET /:/timeline", "POST /Sessions/Playing/Stopped"], "without looking again")
+    tEqual(sentSince(before), ["POST /Sessions/Playing/Stopped", "GET /:/timeline"], "without looking again")
     request.position = 6500
     before = tRequests().count()
     result = runOp(request)
     tEqual([result.ok, result.marked], [true, true], "watched")
-    tEqual(sentSince(before), ["GET /:/scrobble", "POST /Users/user-1/PlayedItems/101"], "on both")
+    tEqual(sentSince(before), ["POST /Users/user-1/PlayedItems/101", "GET /:/scrobble"], "on both")
     ' Not on any server, and a server being away.
     tEqual(runOp({op: "playlistPlayed", kind: "movie", title: "Nothing Like It", year: 1999, tmdbId: "3", position: 5, duration: 10, state: "playing"}).target, {none: true}, "not asked again")
     resetTask(bothStore())

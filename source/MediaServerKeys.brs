@@ -57,9 +57,19 @@ function msOnServer(card as object) as boolean
     return status = 5 or status = 4 or msHasCopy(card)
 end function
 
-' Keeps a second listing's Emby copy on the card already shown for the title.
+' Keeps a second listing's Emby copy on the card already shown for the title. A title on several
+' servers and not in the playlist is named and pictured by the first of them by name, which is Emby;
+' its card keeps the key it has on a Plex home.
 sub msTakeEmbyKey(card as object, other as object)
-    if msText(card.embyKey) = "" and msText(other.embyKey) <> "" then card.embyKey = other.embyKey
+    if msText(card.embyKey) = "" and msText(other.embyKey) <> ""
+        card.embyKey = other.embyKey
+        if msText(card.ratingKey) <> "" and msText(card.playlistId) = ""
+            for each name in ["title", "poster", "overview"]
+                if card[name] <> invalid and msText(other[name]) <> "" then card[name] = other[name]
+            end for
+        end if
+    end if
+    if msIsEmbyKey(card.key) and msText(other.ratingKey) <> "" and msText(other.key) <> "" then card.key = other.key
     if msTrue(other.embyFav) then card.embyFav = true
 end sub
 

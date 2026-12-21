@@ -310,7 +310,8 @@ function playlistCopies(request as object) as object
     else
         found = embyFind("movie", msText(request.tmdbId), title, msNumber(request.year))
     end if
-    if found <> invalid then out.push({ratingKey: found.ratingKey, duration: found.duration, offset: found.viewOffset, seenAt: found.seenAt, viewCount: found.viewCount})
+    ' In the servers' name order, so a tie goes to Emby's.
+    if found <> invalid then out.unshift({ratingKey: found.ratingKey, duration: found.duration, offset: found.viewOffset, seenAt: found.seenAt, viewCount: found.viewCount})
     return out
 end function
 

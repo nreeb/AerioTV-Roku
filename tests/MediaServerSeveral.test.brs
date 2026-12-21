@@ -126,6 +126,13 @@ sub copyTests()
     all = []
     tEqual(msMergeStep(merge, all), 1, "one Dune in the library")
     tEqual(msCardKeys(all[0]), ["emby-8d3c:9", "7"], "on both servers")
+    ' The first server by name names and pictures it, whichever was listed first.
+    named = msCard({title: "Dune", year: 2021, ratingKey: "7", poster: "plex.jpg"})
+    msTakeEmbyKey(named, msCard({title: "Dune: Part One", year: 2021, embyKey: "emby-8d3c:9", poster: "emby.jpg"}))
+    tEqual([named.title, named.poster, named.key], ["Dune: Part One", "emby.jpg", "plex:7"], "Emby's, under the key it has on a Plex home")
+    named = msCard({title: "Dune", year: 2021, embyKey: "emby-8d3c:9", poster: "emby.jpg"})
+    msTakeEmbyKey(named, msCard({title: "Dune", year: 2021, ratingKey: "7", poster: "plex.jpg"}))
+    tEqual([named.poster, named.key], ["emby.jpg", "plex:7"], "either way round")
     msTakeEmbyKey(all[0], {embyKey: "emby-8d3c:10"})
     tEqual(all[0].embyKey, "emby-8d3c:9", "the first copy found stays")
     ' A server's index marks its own field and leaves the other server's alone.
