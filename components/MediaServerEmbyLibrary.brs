@@ -157,6 +157,7 @@ function embyTitleFirst(card as object) as dynamic
     if card.tmdbId = "" then card.tmdbId = item.tmdbId
     if card.overview = "" then card.overview = item.overview
     if card.year = 0 then card.year = item.year
+    if msTrue(item.favorite) then card.embyFav = true
     return item
 end function
 

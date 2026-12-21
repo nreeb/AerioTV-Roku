@@ -1323,7 +1323,10 @@ function opItem(request as object) as object
     if msIsEmbyKey(request.ratingKey) then return embyPlayItem(request.ratingKey)
     found = msPlexItems(plexGet("/library/metadata/" + request.ratingKey + "?includeMarkers=1"))
     if found.count() = 0 then return {ok: false, message: "Plex would not play this title. Check that this account can watch it on this server."}
-    return {ok: true, item: found[0], uri: m.store.serverUri, serverToken: m.store.serverToken, clientId: m.store.clientId}
+    result = {ok: true, item: found[0], uri: m.store.serverUri, serverToken: m.store.serverToken, clientId: m.store.clientId}
+    ' With Emby set up too, its copy is kept up to date as this one plays.
+    if msHasEmby(m.store) then result.session = msPlaySession()
+    return result
 end function
 
 function opTimeline(request as object) as object

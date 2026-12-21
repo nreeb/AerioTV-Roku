@@ -168,6 +168,43 @@ function msResumeCopy(title as object) as dynamic
     return best
 end function
 
+' The copies that are part way, on every server, to take off Continue Watching.
+function msGoingKeys(title as object) as object
+    out = []
+    for each button in msPlayButtons(title)
+        if button.item.viewOffset > 0 then out.push(button.item.ratingKey)
+    end for
+    return out
+end function
+
+' The episode a show's page opens at: the one part way, else the next one, whichever server.
+function msPageEpisode(title as object) as dynamic
+    going = msResumeCopy(title)
+    if going <> invalid then return going
+    if title.nextUp <> invalid then return title.nextUp
+    return title.embyNext
+end function
+
+' An episode's menu on its strip: {id, label, keys} for the mark, {id, label, ratingKey, start} for
+' playing. An episode on two servers can be played from either.
+function msEpisodeMenu(e as object) as object
+    mark = {id: "watched", label: "Mark as Watched", keys: [e.ratingKey]}
+    if e.viewCount > 0 and e.viewOffset = 0
+        mark.id = "unwatched"
+        mark.label = "Mark as Unwatched"
+    end if
+    items = [mark]
+    if e.viewOffset > 0 then items.push({id: "episodeStart", label: "Play from the Start", ratingKey: e.ratingKey, start: 0})
+    if msText(e.embyKey) <> ""
+        mark.keys.push(e.embyKey)
+        start = "Play from "
+        if e.viewOffset > 0 then start = "Resume from "
+        items.push({id: "episodeStart", label: start + "Emby", ratingKey: e.embyKey, start: e.viewOffset})
+        items.push({id: "episodeStart", label: start + "Plex", ratingKey: e.ratingKey, start: e.viewOffset})
+    end if
+    return items
+end function
+
 ' A mark for a title on every server that has it: {op, mark, keys}. hide is what Emby's Continue
 ' Watching knows it by.
 function msMarkRequest(mark as string, keys as object, hide = "" as string) as object
@@ -185,15 +222,3 @@ function msMarkFailed() as string
     if msNames().several then name = "A media server"
     return name + " did not take that change. Try again."
 end function
-
-' ---- Reports, in order ----
-
-' The player's reports go one at a time, so a "playing" that is slow to arrive cannot follow the
-' "stopped" that came after it. Waiting ones are kept short: a newer place replaces an older one, and
-' a stop clears every place still waiting for the same playback.
-sub msReportAdd(waiting as object, entry as object)
-    for i = waiting.count() - 1 to 0 step -1
-        if waiting[i].play = entry.play and (waiting[i].state = "playing" or waiting[i].state = "paused") then waiting.delete(i)
-    end for
-    waiting.push(entry)
-end sub

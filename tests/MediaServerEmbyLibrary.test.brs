@@ -216,6 +216,24 @@ sub buttonTests()
     e = {viewOffset: 0, duration: 2700, seenAt: 0, season: 1, episode: 2, ratingKey: "emby-8d3c:212"}
     show = {card: msCard({kind: "series", title: "Show", embyKey: "emby-8d3c:200"}), movie: invalid, nextUp: invalid, embyMovie: invalid, embyNext: e}
     tEqual(fieldOf(msPlayButtons(show), "label"), ["Play S1 E2 from Emby"], "the next episode")
+    title = titleAnswer()
+    tEqual(msGoingKeys(title), ["emby-8d3c:101"], "only the copy part way is taken off")
+    title.movie.viewOffset = 5
+    tEqual(msGoingKeys(title), ["emby-8d3c:101", "7"], "or both")
+    tEqual(msPageEpisode(show).ratingKey, "emby-8d3c:212", "the page opens at Emby's next episode")
+    upNext = {viewOffset: 0, ratingKey: "9", season: 3, episode: 1}
+    show.nextUp = upNext
+    tEqual(msPageEpisode(show).ratingKey, "9", "or Plex's")
+    e.viewOffset = 60
+    tEqual(msPageEpisode(show).ratingKey, "emby-8d3c:212", "the one part way comes first")
+    ' An episode's own menu.
+    part = {ratingKey: "9", viewCount: 0, viewOffset: 60}
+    tEqual(fieldOf(msEpisodeMenu(part), "label"), ["Mark as Watched", "Play from the Start"], "as on a Plex home")
+    tEqual(fieldOf(msEpisodeMenu({ratingKey: "9", viewCount: 1, viewOffset: 0}), "label"), ["Mark as Unwatched"], "watched")
+    part.embyKey = "emby-8d3c:212"
+    menu = msEpisodeMenu(part)
+    tEqual(fieldOf(menu, "label"), ["Mark as Watched", "Play from the Start", "Resume from Emby", "Resume from Plex"], "on both, from either")
+    tEqual([menu[0].keys, menu[2].ratingKey, menu[2].start], [["9", "emby-8d3c:212"], "emby-8d3c:212", 60], "marked on both")
     tEqual(msMarkRequest("watched", ["7", ""]), {op: "plexMark", mark: "watched", ratingKey: "7", hide: ""}, "a Plex title is marked as before")
     tEqual(msMarkRequest("watched", ["7", "emby-8d3c:101"]).keys, ["7", "emby-8d3c:101"], "every copy")
     tEqual(msMarkRequest("removeContinue", ["emby-8d3c:212"], "emby-8d3c:200").hide, "emby-8d3c:200", "by its show")

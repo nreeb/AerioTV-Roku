@@ -166,6 +166,8 @@ end function
 ' for the next report. Watched, at 90 percent, is said once.
 function opPlayReport(request as object) as object
     copy = request.copy
+    ' Whether the server is preparing the stream can change while a title plays.
+    if request.transcoding <> invalid then copy.transcoding = request.transcoding
     position = msNumber(request.position)
     others = request.others
     if type(others) <> "roArray" then others = otherCopies(request.item)

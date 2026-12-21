@@ -181,6 +181,12 @@ sub sendTests()
 end sub
 
 sub playItemTests()
+    resetTask(plexStore())
+    routes()
+    tEqual(opItem({ratingKey: "7"}).session, invalid, "a Plex home reports as it always did")
+    resetTask(bothStore())
+    routes()
+    tEqual(len(opItem({ratingKey: "7"}).session), 32, "with Emby beside it Plex's title is told to both")
     resetTask(embyStore())
     routes()
     result = runOp({op: "item", ratingKey: "emby-8d3c:101"})

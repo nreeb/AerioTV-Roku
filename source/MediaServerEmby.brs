@@ -167,6 +167,7 @@ function msEmbyItem(raw as dynamic, tag as string) as dynamic
     if plexType = "" or id = "" or msText(data.Name) = "" then return invalid
     user = msMap(data.UserData)
     out = {ratingKey: msServerKey(tag, id), plexType: plexType, title: msText(data.Name), year: msNumber(data.ProductionYear), tmdbId: msEmbyTmdbId(data.ProviderIds), overview: msText(data.Overview), thumb: msEmbyImage(id, msText(msMap(data.ImageTags).Primary)), viewOffset: 0, viewCount: 0, seenAt: msEmbyDate(user.LastPlayedDate), duration: msEmbySeconds(data.RunTimeTicks), partKey: "", direct: false, container: "", season: 0, episode: 0, showKey: "", showTitle: "", showThumb: "", rating: 0.0, airDate: "", addedAt: msEmbyDate(data.DateCreated), intro: msEmbyIntro(data)}
+    if msTrue(user.IsFavorite) then out.favorite = true
     if msTrue(user.Played)
         ' A watched title is not part way.
         out.viewCount = msNumber(user.PlayCount)
@@ -263,6 +264,7 @@ function msEmbyCard(item as object, address as string) as object
     card.poster = msEmbyPicture(address, thumb, 240)
     card.embyKey = card.ratingKey
     card.ratingKey = ""
+    if msTrue(item.favorite) then card.embyFav = true
     if left(card.key, 5) = "plex:" then card.key = card.embyKey
     return card
 end function

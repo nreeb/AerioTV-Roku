@@ -60,6 +60,7 @@ end function
 ' Keeps a second listing's Emby copy on the card already shown for the title.
 sub msTakeEmbyKey(card as object, other as object)
     if msText(card.embyKey) = "" and msText(other.embyKey) <> "" then card.embyKey = other.embyKey
+    if msTrue(other.embyFav) then card.embyFav = true
 end sub
 
 ' ---- Names ----

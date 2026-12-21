@@ -56,7 +56,7 @@ sub msDropUnfinishedSignIn()
     own = msOwnSection()
     if own = "" or msStoreSection() <> own then return
     data = msStoreRead()
-    if data.pendingOwn = true and data.plexToken = "" then msStoreDropOwnAccount()
+    if data.pendingOwn = true and data.plexToken = "" and not msHasEmby(data) then msStoreDropOwnAccount()
 end sub
 
 ' The active profile's own section name, whether or not it exists yet.
@@ -154,6 +154,39 @@ end function
 function msSeerrKind(store as object) as string
     if msText(store.seerrKind) = "Emby" then return "Emby"
     return "Plex"
+end function
+
+' The request server is signed in to with Emby when that is the only media server there is.
+function msSeerrViaEmby(store as object) as boolean
+    return msHasEmby(store) and store.plexToken = ""
+end function
+
+function msNoSeerr() as object
+    return {seerrUrl: "", seerrCookie: "", seerrLocal: "", seerrKind: invalid}
+end function
+
+' What signing out of one server clears. A request server goes with the account it was signed in
+' with; the watchlist and the board go only with the last server. nowMs marks Emby's sign-out, so an
+' older sign-in from another device does not bring it back.
+function msSignOutChanges(store as object, kind as string, nowMs as dynamic) as object
+    if kind = "Emby"
+        out = {emby: invalid, embyHidden: invalid, embyAt: nowMs}
+        last = store.plexToken = ""
+        held = []
+        for each report in msArray(store.pendingReports)
+            if not msIsEmbyKey(msMap(report).key) then held.push(report)
+        end for
+        if held.count() <> msArray(store.pendingReports).count() then out.pendingReports = held
+    else
+        out = {plexToken: "", plexUser: "", serverId: "", serverName: "", serverUri: "", serverToken: "", serverRoute: ""}
+        last = not msHasEmby(store)
+    end if
+    if msSeerrKind(store) = kind then out.append(msNoSeerr())
+    if last
+        out.watchlist = []
+        out.board = {}
+    end if
+    return out
 end function
 
 ' The name for "the media server" in badges and messages: "Plex" or "Emby" when one is set up,
