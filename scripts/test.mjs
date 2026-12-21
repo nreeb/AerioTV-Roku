@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 // The media server (Plex and request server) suites: each loads only what it tests, the shared
 // checks, and fakes for the device-only seams (registry, network, files, nodes).
-const mediaModel = ['source/MediaServerModel.brs', 'source/MediaServerKeys.brs', 'source/MediaServerEmby.brs', 'source/MediaServerStream.brs', 'source/MediaServerTogether.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
+const mediaModel = ['source/MediaServerModel.brs', 'source/MediaServerKeys.brs', 'source/MediaServerEmby.brs', 'source/MediaServerJellyfin.brs', 'source/MediaServerStream.brs', 'source/MediaServerTogether.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
 const mediaSupport = ['source/DispatcharrModel.brs', 'tests/support/MediaServerTestSupport.brs', 'tests/support/MediaServerFakeRegistry.brs'];
 const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaServerEmbyTask.brs', 'components/MediaServerEmbyLibrary.brs', 'components/MediaServerReports.brs', 'components/MediaXtreamIndex.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
 const mediaNavigation = ['source/TaskSupport.brs', 'components/VodDeepLinkNavigation.brs', 'components/MediaServerNavigation.brs', 'components/MediaServerSetupNavigation.brs', 'components/MediaServerPlayback.brs', 'tests/support/MediaServerFakeNodes.brs'];
@@ -21,6 +21,8 @@ const mediaSuites = {
   MediaServerTask: mediaTask,
   MediaServerTaskBrowse: mediaTask,
   MediaServerEmbyTask: mediaTask,
+  MediaServerJellyfin: mediaTask,
+  MediaServerMixes: mediaTask,
   MediaServerEmbyLibrary: mediaTask,
   MediaServerReports: mediaTask,
   MediaServerNavigation: mediaNavigation,
@@ -29,7 +31,7 @@ const mediaSuites = {
   MediaServerEmbyHub: [...mediaNavigation, 'components/MediaServerEmbyHub.brs'],
 };
 
-// tests/fixtures/media-server/*.json and its emby folder as one BrightScript function, so the JSON
+// tests/fixtures/media-server/*.json and its server folders as one BrightScript function, so the JSON
 // stays the only source: msFixtureText("sync-cases") and msFixtureText("emby/user") return a file's text.
 let mediaFixtureFile;
 function mediaFixtures() {

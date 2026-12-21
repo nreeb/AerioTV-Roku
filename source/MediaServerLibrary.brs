@@ -286,7 +286,7 @@ end function
 
 function msHiddenEntry(card as object) as object
     entry = {key: card.key, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId, ratingKey: card.ratingKey, playlistId: card.playlistId, poster: card.poster}
-    msTakeEmbyKey(entry, card)
+    msTakeServerKeys(entry, card)
     return entry
 end function
 
