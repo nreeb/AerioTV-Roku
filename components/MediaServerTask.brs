@@ -62,9 +62,13 @@ function serverRef() as object
 end function
 
 function plexCards(path as string) as object
+    return plexCardsFrom(plexGet(path))
+end function
+
+function plexCardsFrom(data as dynamic) as object
     out = []
     seen = {}
-    for each item in msPlexItems(plexGet(path))
+    for each item in msPlexItems(data)
         card = msPlexCard(item, serverRef())
         if seen[card.key] = invalid
             seen[card.key] = true
@@ -132,7 +136,10 @@ function dispatcharrCards(kind as string, parameters as string) as object
     path = "movies"
     if kind = "series" then path = "series"
     data = requestJson(m.base + "/api/vod/" + path + "/?" + parameters)
-    if type(data) <> "roAssociativeArray" then return []
+    m.answered = type(data) = "roAssociativeArray"
+    m.total = 0
+    if not m.answered then return []
+    m.total = msNumber(data.count)
     m.more = msText(data.next) <> ""
     return playlistCardsFrom(kind, data)
 end function
@@ -149,6 +156,8 @@ function playlistCardsFrom(kind as string, data as dynamic) as object
             logo = msMap(raw.logo)
             if msText(logo.id) <> "" then card.poster = m.base + "/api/vod/vodlogos/" + msText(logo.id) + "/cache/"
             card.badge = "In Playlist"
+            ' The server files it with the undated titles, whatever its name says.
+            if msNumber(raw.year) <= 0 then card.undated = true
             out.push(card)
         end if
     end for
@@ -298,6 +307,11 @@ end sub
 ' A grid that is still filling in, such as a holiday collection.
 sub publishCards(cards as object)
     if not m.top.cancelRequested and cards.count() > 0 then m.top.partial = {cards: cards, token: m.top.request.token}
+end sub
+
+' How many titles are in while a whole list is read to sort it here.
+sub publishLoaded(count as integer)
+    if not m.top.cancelRequested then m.top.partial = {loaded: count, token: m.top.request.token}
 end sub
 
 sub addRow(rows as object, title as string, cards as object)
@@ -599,17 +613,18 @@ end function
 
 ' ---- Search and Library ----
 
-' Fetches the next batch of each source that has run dry. The screen merges them.
+' Fetches the next batch of each source that has run dry, in the chosen order. The screen merges
+' them. A source: buffer = titles read but not yet shown; held = titles with no year or rating, kept
+' for its end; last = it cannot give this order, so it goes A to Z after the others; partial = some
+' of its titles could not be read.
 function opLibrary(request as object) as object
     plexType = "movie"
-    number = "1"
-    if request.kind = "series"
-        plexType = "show"
-        number = "2"
-    end if
+    if request.kind = "series" then plexType = "show"
+    sort = msSortId(request.sort)
     sources = request.sources
+    first = sources = invalid
     category = msText(request.category)
-    if sources = invalid
+    if first
         sources = []
         ' A playlist category lists that category's titles only; the media server has none.
         if category = ""
@@ -621,42 +636,145 @@ function opLibrary(request as object) as object
         if playlist <> invalid and msText(playlist.baseUrl) <> "" then sources.push({id: "playlist", offset: 0, page: 1, done: false, buffer: [], category: category})
     end if
     for each source in sources
-        if not source.done and source.buffer.count() = 0
-            if source.id = "playlist"
-                playlistBatch(request.kind, source)
-            else
-                batch = plexCards("/library/sections/" + source.id + "/all?type=" + number + "&sort=title&includeGuids=1&X-Plex-Container-Start=" + source.offset.toStr() + "&X-Plex-Container-Size=60")
-                source.buffer = batch
-                source.offset += 60
-                source.done = batch.count() = 0
-            end if
-        end if
+        while not source.done and source.buffer.count() = 0 and not m.top.cancelRequested
+            if source.id = "playlist" then playlistBatch(request.kind, source, sort) else plexBatch(request.kind, source, sort)
+        end while
     end for
-    return {ok: true, sources: sources}
+    return {ok: true, sources: sources, sort: sort, first: first}
 end function
 
-sub playlistBatch(kind as string, source as object)
+sub plexBatch(kind as string, source as object, sort as string)
+    number = "1"
+    if kind = "series" then number = "2"
+    if source.last = true then sort = "titleAsc"
+    data = plexGet("/library/sections/" + source.id + "/all?type=" + number + "&sort=" + msPlexSort(sort) + "&includeGuids=1&X-Plex-Container-Start=" + source.offset.toStr() + "&X-Plex-Container-Size=60")
+    if data = invalid then source.partial = true
+    batch = plexCardsFrom(data)
+    if source.held = invalid then source.held = []
+    if batch.count() = 0
+        source.done = true
+        source.buffer = msSortCards(source.held, sort)
+        source.held = []
+        return
+    end if
+    ready = []
+    unknown = []
+    for each card in batch
+        if msSortRank(card, sort) < 99999 then ready.push(card) else unknown.push(card)
+    end for
+    if not msInOrder(ready, sort)
+        startOver(source)
+        return
+    end if
+    source.held.append(unknown)
+    source.buffer = ready
+    source.offset += 60
+end sub
+
+' The server did not sort: its titles are read again A to Z and shown after the others.
+sub startOver(source as object)
+    source.last = true
+    source.offset = 0
+    source.page = 1
+    source.held = []
+    source.buffer = []
+end sub
+
+sub playlistBatch(kind as string, source as object, sort = "titleAsc" as string)
+    if source.last = true then sort = "titleAsc"
     if m.top.playlist.xtream = true
-        batch = xtreamIndexPage(kind, source.offset, 60)
+        if sort = "ratingDesc" and not xtreamIndexRated(kind)
+            startOver(source)
+            return
+        end if
+        batch = xtreamIndexPage(kind, source.offset, 60, sort)
         source.offset += 60
         source.done = batch.count() < 60
+        source.partial = xtreamIndexCapped(kind)
+        source.buffer = batch
+        return
+    end if
+    m.base = normalizeBaseUrl(m.top.playlist.baseUrl)
+    m.key = m.top.playlist.apiKey
+    m.clock = CreateObject("roTimespan")
+    m.deadlineMs = 20000
+    m.timeout = 10000
+    m.maxResponseBytes = 4194304
+    if sort = "yearDesc" or sort = "yearAsc"
+        playlistYears(kind, source, sort)
+    else if sort = "ratingDesc"
+        playlistRated(kind, source)
     else
-        m.base = normalizeBaseUrl(m.top.playlist.baseUrl)
-        m.key = m.top.playlist.apiKey
-        m.clock = CreateObject("roTimespan")
-        m.clock.mark()
-        m.deadlineMs = 20000
-        m.timeout = 10000
-        m.maxResponseBytes = 4194304
-        m.more = false
-        filter = ""
-        if msText(source.category) <> "" then filter = "&category=" + msEncode(source.category)
-        batch = dispatcharrCards(kind, "page_size=60&ordering=name&page=" + source.page.toStr() + filter)
-        source.page++
+        ordering = "name"
+        if sort = "titleDesc" then ordering = "-name"
+        source.buffer = playlistPage(kind, source, 60, ordering)
         source.done = not m.more
     end if
-    source.buffer = batch
-    if batch.count() = 0 then source.done = true
+end sub
+
+' One page of the playlist. A page that did not answer ends the source and marks it partial.
+function playlistPage(kind as string, source as object, size as integer, ordering as string) as object
+    m.clock.mark()
+    m.more = false
+    filter = ""
+    if msText(source.category) <> "" then filter = "&category=" + msEncode(source.category)
+    batch = dispatcharrCards(kind, "page_size=" + size.toStr() + "&ordering=" + ordering + "&page=" + source.page.toStr() + filter)
+    if not m.answered then source.partial = true
+    if batch.count() = 0 then m.more = false
+    source.page++
+    return batch
+end function
+
+' Dispatcharr sorts by year, but "-year" lists titles with no year first. So the dated ones are read
+' first (year_gte leaves the others out), then the undated from the front of "-year" up to the first
+' dated one.
+sub playlistYears(kind as string, source as object, sort as string)
+    if source.undated <> true
+        ordering = "year,name&year_gte=1"
+        if sort = "yearDesc" then ordering = "-" + ordering
+        batch = playlistPage(kind, source, 60, ordering)
+        sorted = msInOrder(batch, sort)
+        for each card in batch
+            if card.undated = true then sorted = false
+        end for
+        if not sorted
+            startOver(source)
+            return
+        end if
+        source.buffer = batch
+        if m.more then return
+        source.undated = true
+        source.page = 1
+        ' With a page missing the rest cannot be placed.
+        source.done = source.partial = true
+        return
+    end if
+    batch = playlistPage(kind, source, 60, "-year,name")
+    source.done = not m.more
+    for each card in batch
+        if card.undated = true
+            source.buffer.push(card)
+        else
+            source.done = true
+        end if
+    end for
+end sub
+
+' Dispatcharr cannot sort by rating, and ignores being asked. A list small enough to hold is read
+' whole and sorted here; a bigger one goes A to Z after the other sources, and the screen says so.
+sub playlistRated(kind as string, source as object)
+    batch = playlistPage(kind, source, 100, "name")
+    if m.total > 3000 or m.total < batch.count()
+        startOver(source)
+        return
+    end if
+    cards = batch
+    while m.more and cards.count() < m.total and not m.top.cancelRequested
+        publishLoaded(cards.count())
+        cards.append(playlistPage(kind, source, 100, "name"))
+    end while
+    source.buffer = msSortCards(cards, "ratingDesc")
+    source.done = true
 end sub
 
 ' The playlist's own categories for this kind, from the providers it has turned on, by name.

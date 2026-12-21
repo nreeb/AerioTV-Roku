@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 // The media server (Plex and request server) suites: each loads only what it tests, the shared
 // checks, and fakes for the device-only seams (registry, network, files, nodes).
@@ -9,6 +9,9 @@ const mediaModel = ['source/MediaServerModel.brs', 'source/ProfilePlex.brs', 'so
 const mediaSupport = ['source/DispatcharrModel.brs', 'tests/support/MediaServerTestSupport.brs', 'tests/support/MediaServerFakeRegistry.brs'];
 const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaXtreamIndex.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
 const mediaNavigation = ['source/TaskSupport.brs', 'components/VodDeepLinkNavigation.brs', 'components/MediaServerNavigation.brs', 'components/MediaServerSetupNavigation.brs', 'tests/support/MediaServerFakeNodes.brs'];
+// The Library screen over the real library reads: its suite has its own servers and runs the tasks
+// the screen starts, so what makes the task, draws the cards and header buttons or repeats a task function is left out.
+const mediaHub = ['source/TaskSupport.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaXtreamIndex.brs', { file: 'components/MediaHub.brs', without: ['init', 'runTask', 'requestsOn', 'cardNode'] }, { file: 'components/MediaHubCategories.brs', without: ['drawLibBar', 'drawGenres'] }];
 const mediaSuites = {
   MediaServerPrimitives: [],
   MediaServerParsers: [],
@@ -20,7 +23,21 @@ const mediaSuites = {
   MediaServerTaskBrowse: mediaTask,
   MediaServerNavigation: mediaNavigation,
   MediaServerSetupNavigation: mediaNavigation,
+  MediaHubLibrary: mediaHub,
 };
+
+// A component file without the named subs and functions, for a suite that has its own.
+function withoutParts({ file, without }) {
+  let text = readFileSync(file, 'utf8');
+  for (const name of without) {
+    const cut = text.replace(new RegExp(`^(sub|function) ${name}\\([\\s\\S]*?^end \\1\\r?\\n`, 'm'), '');
+    if (cut === text) throw new Error(`${file} has no ${name}`);
+    text = cut;
+  }
+  const out = join(mkdtempSync(join(tmpdir(), 'aeriotv-media-')), basename(file));
+  writeFileSync(out, text);
+  return out;
+}
 
 // tests/fixtures/media-server/*.json as one BrightScript function, so the JSON stays the only source:
 // msFixtureText("sync-cases") returns that file's JSON text.
@@ -40,7 +57,7 @@ function mediaFixtures() {
 }
 
 function mediaArgs(suite) {
-  return ['node_modules/brs/bin/cli.js', '--root', 'tests/unit-root', ...mediaSupport, ...mediaModel, ...mediaSuites[suite], mediaFixtures(), `tests/${suite}.test.brs`];
+  return ['node_modules/brs/bin/cli.js', '--root', 'tests/unit-root', ...mediaSupport, ...mediaModel, ...mediaSuites[suite].map((entry) => (typeof entry === 'string' ? entry : withoutParts(entry))), mediaFixtures(), `tests/${suite}.test.brs`];
 }
 
 const suites = ['DispatcharrModel', 'GuideModel', 'XmltvModel', 'M3uModel', 'XtreamModel', 'XtreamVodModel', 'XtreamArchiveModel', 'XtreamTask', 'XtreamVodTask', 'SceneUi', 'AerioSurface', 'RemoteHints', 'TaskSupport', 'PlaybackModel', 'NowNextModel', 'PreferenceModel', 'ConnectionStore', 'ConnectionNavigation', 'ConnectionAuthTask', 'CapabilityModel', 'ProgramSearchModel', 'GuideUnifiedSearch', 'PlayerLifecycle', 'VideoGeometry', 'StreamSourceTask', 'GuideSettingsModel', 'ReminderModel', 'GuideMenu', 'LogoCache', 'VideoInput', 'GuideInput', 'GroupInput', 'PlayerOkHold', 'PlayerRemoteInput', 'GuideRemoteInput', 'StartupRecovery', 'AacStartup', 'CapabilityTask', 'PlayerOptionsInput', 'MetadataCacheModel', 'HttpPolicy', 'DvrRecordingModel', 'DvrPresentationModel', 'DvrNavigation', 'DvrView', 'GuideTaskCache', 'GuideMappingFallback', 'MappingTask', 'MappingDetailModel', 'LiveRecovery', 'PlaybackFailure', 'MediaSessionModel', 'VodModel', 'VodState', 'VodSeriesTarget', 'VodSeriesTask', 'CatchupModel', 'DiagnosticModel', 'OnDemandPlayer', 'RecordingSeekModel', 'ArchiveController', 'VodSeriesLoader', 'NavigationModel', 'DescriptionModel', 'VodDescriptionInput', 'SettingsModel', 'PlayerInfoClock', 'TmdbModel', 'TmdbTask', 'VodShelfTask', 'RemoteMapModel', 'SettingsRail', 'SettingsHubInput'];

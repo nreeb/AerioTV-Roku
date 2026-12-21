@@ -73,12 +73,15 @@ sub drawLibraryHeader()
     count = 0
     if m.shownGrid <> invalid then count = m.shownGrid.count()
     more = false
+    shelf = invalid
     if m.query = "" and m.listCard = invalid
         shelf = m.libraries[m.kind]
-        more = shelf = invalid or not shelf.done
+        more = shelf = invalid or not shelf.done or shelf.partial
     end if
     m.libCount.text = ""
     if count > 0 then m.libCount.text = msLibraryCount(count, more)
+    ' An order a source could not give is said beside the count.
+    if m.query = "" and m.listCard = invalid and not hiddenShown() and count > 0 and shelf <> invalid and msText(shelf.note) <> "" then m.libCount.text = m.libCount.text + "   ·   " + shelf.note
     ' A search that found a person says so beside the count.
     if m.query <> "" and m.listCard = invalid and msText(m.searchNote) <> "" then m.libCount.text = m.libCount.text + "   ·   " + m.searchNote
     drawLibBar()
