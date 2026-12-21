@@ -91,6 +91,8 @@ function msEpisodesTogether(first as object, second as object) as object
             msInsert(out, at, e)
         else if msText(same[msEpisodeField(e.ratingKey)]) = ""
             same[msEpisodeField(e.ratingKey)] = e.ratingKey
+            if (same.viewCount > 0) <> (e.viewCount > 0) then same.marksDiffer = true
+            if msTrue(e.marksDiffer) then same.marksDiffer = true
             ' The copies the second's own episode already knew.
             if msText(e.plexKey) <> "" then same.plexKey = e.plexKey
             if e.seenAt > same.seenAt and msSameLength(same.duration, e.duration)
@@ -230,6 +232,32 @@ function msEpisodeMenu(e as object) as object
         end for
     end if
     return items
+end function
+
+' A season's own mark, {id, label, keys, season}: watched, or unwatched when all of it is. Watched
+' leaves out the episodes every server already has as watched. Invalid with no episodes.
+function msSeasonMark(episodes as object, season as integer) as dynamic
+    all = []
+    left = []
+    for each e in episodes
+        if e.season = season
+            keys = msEpisodeKeys(e)
+            all.append(keys)
+            if e.viewCount <= 0 or e.viewOffset > 0
+                left.append(keys)
+            else if msTrue(e.marksDiffer)
+                left.append(keys)
+            end if
+        end if
+    end for
+    if all.count() = 0 then return invalid
+    if left.count() > 0 then return {id: "watched", label: "Mark Season " + season.toStr() + " as Watched", keys: left, season: season}
+    return {id: "seasonClear", label: "Mark Season " + season.toStr() + " as Unwatched", keys: all, season: season}
+end function
+
+' Asked before a season's marks go, since its resume points go with them.
+function msSeasonClearMenu(mark as object) as object
+    return [{id: "keep", label: "Cancel"}, {id: "unwatched", label: mark.label, keys: mark.keys}]
 end function
 
 ' A mark for a title on every server that has it: {op, mark, keys}. hide is what Emby's or Jellyfin's
