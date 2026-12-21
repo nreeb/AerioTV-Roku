@@ -260,32 +260,48 @@ function opAdoptAccount(request as object) as object
     ' Only the main profile's data carries the household setup.
     shared = msMap(msMap(msMap(msMap(record.data)["categories"])["mediaServers"])["data"])
     setup = msSyncedSetup(shared)
-    if shared["plex"] <> invalid or shared["perProfile"] <> invalid
+    if shared["plex"] <> invalid or shared["perProfile"] <> invalid or shared["emby"] <> invalid
         msHouseholdWrite({separate: msTrue(setup.perProfile), main: msOwnSection()})
     end if
     ' What setup needs to say "Your home uses Plex on ..." and to find the request server.
     if setup.plexServerId <> invalid then msHouseholdWrite({serverName: setup.plexServerName, seerrUrl: msText(setup.seerrUrl)})
-    part = profilePlexAccount(record.data)
-    if part = invalid then return {ok: false}
+    plex = adoptPlex(profilePlexAccount(record.data), setup)
+    emby = adoptEmby(profileEmbyAccount(record.data), setup)
+    return {ok: plex or emby}
+end function
+
+' Takes the profile's Plex sign-in when it is news. Emby's, beside it, is kept.
+function adoptPlex(part as dynamic, setup as object) as boolean
+    if part = invalid then return false
     ' Epoch milliseconds: read long, so the comparison cannot wrap at 32 bits.
     ownAt = invalid
     if msStoreSection() = msOwnSection() then ownAt = msTime(m.store.accountAt)
-    if not profilePlexIsNews(part, ownAt) then return {ok: false}
+    if not profilePlexIsNews(part, ownAt) then return false
     if part.removed
-        msStoreDropOwnAccount()
-        return {ok: true}
+        if msHasEmby(m.store)
+            changes = msSignOutChanges(m.store, "Plex", 0)
+            changes.accountAt = part.changedAt
+            m.store = msStoreWrite(changes)
+        else
+            msStoreDropOwnAccount()
+        end if
+        return true
     end if
     previous = msStoreSection()
     before = m.store
-    m.store = msStoreOwnAccount({plexToken: part.token, plexUser: part.name, accountAt: part.changedAt})
+    account = {plexToken: part.token, plexUser: part.name, accountAt: part.changedAt}
+    if previous = msOwnSection() or embyIsShared() then account.append(msEmbyPart(m.store))
+    m.store = msStoreOwnAccount(account)
     servers = opPlexServers(part.serverId)
     if not servers.ok
         ' Left for the next time, so it is not marked as taken without a server.
         if previous = msOwnSection() then msStoreOwnAccount(before) else msStoreDropOwnAccount()
-        return {ok: false}
+        m.store = msStoreRead()
+        return false
     end if
-    if part.seerrUrl <> "" then opSeerrSignIn({address: part.seerrUrl})
-    return {ok: true}
+    ' One signed in to with Emby is never signed in to with Plex.
+    if part.seerrUrl <> "" and msText(setup.seerrKind) <> "Emby" then opSeerrSignIn({address: part.seerrUrl})
+    return true
 end function
 
 ' Setup: the first address that answers as a request server, a few seconds each.

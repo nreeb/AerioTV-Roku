@@ -13,6 +13,23 @@ function profilePlexAccount(envelope as dynamic) as dynamic
     return {removed: removed, token: token, name: msText(part["name"]), serverId: msText(part["serverId"]), changedAt: msTime(part["changedAt"]), seerrUrl: msText(msMap(data["seerr"])["url"])}
 end function
 
+' The active profile's Emby sign-in as another app sent it, from its own category, which an app from
+' before Emby never reads or changes. Invalid when there is none, or when it lacks what a sign-in
+' needs. It never holds a password. libraries is the list left on, or invalid for all of them.
+function profileEmbyAccount(envelope as dynamic) as dynamic
+    if type(envelope) <> "roAssociativeArray" then return invalid
+    category = msMap(msMap(envelope["categories"])["mediaServerAccounts"])
+    part = msMap(msMap(category["data"])["embyAccount"])
+    if part.count() = 0 then return invalid
+    changedAt = msTime(part["changedAt"])
+    if msTrue(msFlag(part["removed"])) then return {removed: true, changedAt: changedAt}
+    emby = {id: msText(part["serverId"]).trim(), name: msText(part["serverName"]).trim(), address: msText(part["address"]).trim(), token: msText(part["token"]).trim(), userId: msText(part["userId"]).trim(), userName: msText(part["userName"])}
+    if emby.id = "" or emby.address = "" or emby.token = "" or emby.userId = "" then return invalid
+    if emby.name = "" then emby.name = "Emby"
+    if type(part["libraries"]) = "roArray" then emby.libraries = msTextList(part["libraries"])
+    return {removed: false, changedAt: changedAt, emby: emby, seerrSession: msText(part["seerrSession"]).trim()}
+end function
+
 ' Whether what arrived is news to this profile; "ownAt" is invalid when it has no account here.
 ' Both times are compared as long numbers, never as 32-bit ones that wrap.
 function profilePlexIsNews(part as object, ownAt as dynamic) as boolean

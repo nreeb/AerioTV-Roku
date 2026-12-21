@@ -161,6 +161,20 @@ function msSeerrViaEmby(store as object) as boolean
     return msHasEmby(store) and store.plexToken = ""
 end function
 
+' Emby's part of a sign-in, to carry along when Plex's is replaced.
+function msEmbyPart(store as object) as object
+    out = {}
+    for each name in ["emby", "embyAt", "embyHidden"]
+        if store[name] <> invalid then out[name] = store[name]
+    end for
+    if out.count() > 0 and msSeerrKind(store) = "Emby"
+        for each name in ["seerrUrl", "seerrCookie", "seerrLocal", "seerrKind"]
+            if store[name] <> invalid then out[name] = store[name]
+        end for
+    end if
+    return out
+end function
+
 function msNoSeerr() as object
     return {seerrUrl: "", seerrCookie: "", seerrLocal: "", seerrKind: invalid}
 end function

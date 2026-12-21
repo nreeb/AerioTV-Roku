@@ -15,6 +15,8 @@ sub main()
     requestSignInTests()
     budgetTests()
     awayTests()
+    partTests()
+    adoptTests()
     tDone("MediaServerEmbyLibrary")
 end sub
 
@@ -548,6 +550,114 @@ sub budgetTests()
         end for
         tEqual(line.trim(), msText(check[2]), check[0] + ": Plex, Emby, both, as sent/waits")
     end for
+end sub
+
+' ---- A sign-in from another device ----
+
+function embyAccount(changedAt as dynamic) as object
+    return {token: "fake-emby-token", userId: "user-1", userName: "alex", serverId: "8d3c", serverName: "Home Emby", address: "http://192.168.1.20:8096", changedAt: changedAt}
+end function
+
+function envelopeWith(part as object) as object
+    return {categories: {mediaServerAccounts: {data: {embyAccount: part}}}}
+end function
+
+sub partTests()
+    part = profileEmbyAccount(envelopeWith(embyAccount(1766000000000&)))
+    tEqual([part.removed, part.emby.token, part.emby.id, part.emby.libraries, part.seerrSession], [false, "fake-emby-token", "8d3c", invalid, ""], "a whole sign-in")
+    tEqual(msTime(part.changedAt), 1766000000000&, "its time in full")
+    account = embyAccount(1)
+    account.serverName = ""
+    account.libraries = ["lib-movies"]
+    account.password = "never"
+    part = profileEmbyAccount(envelopeWith(account))
+    tEqual([part.emby.name, part.emby.libraries], ["Emby", ["lib-movies"]], "a name to fall back on, and its libraries")
+    tEqual(instr(1, FormatJson(part), "never"), 0, "only the fields it knows")
+    for each name in ["token", "userId", "serverId", "address"]
+        account = embyAccount(1)
+        account[name] = " "
+        tEqual(profileEmbyAccount(envelopeWith(account)), invalid, "no sign-in without its " + name)
+    end for
+    tEqual(profileEmbyAccount(envelopeWith({removed: true, changedAt: 5})).removed, true, "signed out")
+    tEqual(profileEmbyAccount({categories: {mediaServers: {data: {embyAccount: embyAccount(1)}}}}), invalid, "never read from the older category")
+    tEqual(profileEmbyAccount("x"), invalid, "nor from nonsense")
+    tEqual(msEmbyPart({}), {}, "nothing to carry")
+    tEqual(msEmbyPart({emby: {id: "1"}, seerrUrl: "u", seerrKind: "Emby"}), {emby: {id: "1"}, seerrUrl: "u", seerrKind: "Emby"}, "its request server goes along")
+    tEqual(msEmbyPart({emby: {id: "1"}, seerrUrl: "u"}), {emby: {id: "1"}}, "Plex's does not")
+end sub
+
+sub mainProfile(separate as boolean)
+    msStoreOwner("alice")
+    msHouseholdWrite({separate: separate, main: msOwnSection()})
+    m.store = msStoreRead()
+end sub
+
+sub adoptTests()
+    none = msSyncedSetup({})
+    part = profileEmbyAccount(envelopeWith(embyAccount(1766000000000&)))
+    ' The main profile's sign-in is the household's.
+    resetTask(plexStore())
+    mainProfile(false)
+    tCheck(embyIsShared(), "the household's")
+    tCheck(adoptEmby(part, none), "taken")
+    tEqual(tRequests().count(), 0, "without asking Emby anything")
+    store = msStoreRead()
+    tEqual([msStoreSection(), store.plexToken, msEmby(store).userName], ["AerioTVMedia", "fake-account-token", "alex"], "beside the shared Plex sign-in")
+    tEqual(msTime(store.embyAt), 1766000000000&, "with its time")
+    tCheck(not adoptEmby(part, none), "once")
+    tCheck(adoptEmby(profileEmbyAccount(envelopeWith(embyAccount(1766000000500&))), none), "a newer one is taken")
+    tCheck(not adoptEmby(profileEmbyAccount(envelopeWith({removed: true, changedAt: 1766000000400&})), none), "an older sign-out is not")
+    tCheck(adoptEmby(profileEmbyAccount(envelopeWith({removed: true, changedAt: 1766000000900&})), none), "a newer one is")
+    tCheck(not msHasEmby(msStoreRead()) and msHasPlex(msStoreRead()), "and leaves Plex alone")
+    tCheck(not adoptEmby(part, none), "the old sign-in stays away")
+    tCheck(not adoptEmby(invalid, none), "nothing sent, nothing taken")
+    ' Another profile's, only while accounts are separate.
+    resetTask(plexStore())
+    mainProfile(false)
+    msStoreOwner("bob")
+    tCheck(not adoptEmby(part, none), "not while everyone shares one")
+    msHouseholdWrite({separate: true})
+    tCheck(not embyIsShared() and adoptEmby(part, none), "its own")
+    tEqual([msStoreSection(), msStoreRead().plexToken], [msOwnSection(), ""], "in its own section")
+    msStoreOwner("alice")
+    tCheck(not msHasEmby(msStoreRead()), "the household does not get it")
+    ' A request server signed in to with Emby comes with its session.
+    setup = msSyncedSetup({seerr: {url: "http://seerr.test:5055", changedAt: 1}, seerrSignIn: {kind: "Emby", changedAt: 1}})
+    resetTask({clientId: "client-1"})
+    mainProfile(false)
+    account = embyAccount(1766000000000&)
+    account.seerrSession = "connect.sid=s"
+    withSession = profileEmbyAccount(envelopeWith(account))
+    tCheck(adoptEmby(withSession, setup), "taken")
+    store = msStoreRead()
+    tEqual([store.seerrUrl, store.seerrKind, store.seerrCookie], ["http://seerr.test:5055", "Emby", "connect.sid=s"], "ready to use")
+    msStoreWrite({seerrCookie: ""})
+    adoptEmby(withSession, setup)
+    tEqual(msStoreRead().seerrCookie, "connect.sid=s", "a lost session is filled in again")
+    ' Plex arriving keeps Emby, and never signs in to an Emby request server.
+    tRoute("GET", "/api/v2/resources", 200, tFixture("plex-resources"))
+    GetGlobalAA().tAnswering = {"https://10-0-0-5.abc.plex.direct:32400": true}
+    m.store = msStoreRead()
+    plexPart = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {token: "fake-synced-token", name: "Alice", serverId: "srv-1", changedAt: 1766000000000&}, seerr: {url: "http://seerr.test:5055"}}}}})
+    tCheck(adoptPlex(plexPart, setup), "Plex as well")
+    store = msStoreRead()
+    tCheck(msHasEmby(store) and store.plexToken = "fake-synced-token", "both")
+    tEqual(tRequests("/auth/plex").count(), 0, "the request server is left as it is")
+    ' Plex signing out leaves Emby.
+    gone = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {removed: true, changedAt: 1766000000900&}}}}})
+    tCheck(adoptPlex(gone, setup), "signed out of Plex")
+    tCheck(msHasEmby(msStoreRead()) and not msHasPlex(msStoreRead()), "Emby stays")
+    tCheck(not adoptPlex(invalid, setup), "nothing for Plex")
+    ' An Emby-only home, read from the profile's whole synced record.
+    resetTask({clientId: "client-1"})
+    msStoreOwner("alice")
+    record = envelopeWith(embyAccount(1766000000000&))
+    record.categories.mediaServers = {data: {emby: {serverId: "8d3c", serverName: "Home Emby", changedAt: 1766000000000&}}}
+    tRoute("GET", "/api/accounts/users/me/", 200, {username: "alice"})
+    tRoute("GET", "/app-data/", 200, record)
+    tCheck(opAdoptAccount({baseUrl: "http://dispatch.test", apiKey: "k", authMode: "x-api-key", userAgent: ""}).ok, "taken from the record")
+    tCheck(msHasEmby(msStoreRead()) and msStoreSection() = "AerioTVMedia", "for the household, since this is the main profile")
+    tEqual(tRequests().count(), 2, "with no request but the record's two")
 end sub
 
 ' ---- One server away ----

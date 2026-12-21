@@ -185,6 +185,44 @@ function embyTitleRest(card as object, copy as dynamic) as object
     return out
 end function
 
+' ---- A sign-in from another device ----
+
+' Whether this profile's Emby sign-in is the household's: accounts are not separate, or this is the
+' main profile.
+function embyIsShared() as boolean
+    household = msHousehold()
+    return household.separate <> true or msText(household.main) = msOwnSection()
+end function
+
+' Takes the profile's Emby sign-in when it is news. Nothing is asked of Emby: a screen does that when
+' it needs to. The main profile's goes where the household's sign-in is; another profile's only while
+' accounts are separate, into its own section.
+function adoptEmby(part as dynamic, setup as object) as boolean
+    if part = invalid or msOwnSection() = "" then return false
+    household = msHousehold()
+    if embyIsShared() and msText(household.main) <> msOwnSection() then return false
+    m.store = msStoreRead()
+    own = msStoreSection() = msOwnSection()
+    here = msHasEmby(m.store) and (own or embyIsShared())
+    at = msTime(0)
+    if own or embyIsShared() then at = msTime(m.store.embyAt)
+    news = msTime(part.changedAt) > at or (not here and at = 0)
+    if part.removed
+        if not news or not here then return false
+        m.store = msStoreWrite(msSignOutChanges(m.store, "Emby", part.changedAt))
+        return true
+    end if
+    if news
+        changes = {emby: part.emby, embyAt: part.changedAt}
+        if own or embyIsShared() then m.store = msStoreWrite(changes) else m.store = msStoreOwnAccount(changes)
+        ' The household's request server, when it is signed in to with Emby.
+        if msText(setup.seerrKind) = "Emby" and msText(setup.seerrUrl) <> "" and not msHasSeerr(m.store) then m.store = msStoreWrite({seerrUrl: setup.seerrUrl, seerrKind: "Emby"})
+    end if
+    ' A session another device has and this one lost is still worth taking.
+    if part.seerrSession <> "" and msSeerrKind(m.store) = "Emby" and m.store.seerrUrl <> "" and m.store.seerrCookie = "" then m.store = msStoreWrite({seerrCookie: part.seerrSession})
+    return news
+end function
+
 ' ---- The request server, signed in to with Emby ----
 
 ' Signs in to the request server with the Emby account. Its password is sent once and never kept.
