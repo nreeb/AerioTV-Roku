@@ -495,6 +495,17 @@ sub titlePageTests()
     merged = msMergeDetails(movie, plex)
     tEqual(merged.genres, ["Science Fiction", "Drama"], "the first answer wins")
     tEqual(merged.nextEpisode, invalid, "no next episode stays none")
+    ' A season's own mark.
+    season = [{season: 1, ratingKey: "1", viewCount: 1, viewOffset: 0}, {season: 1, ratingKey: "2", viewCount: 0, viewOffset: 0}, {season: 1, ratingKey: "3", viewCount: 1, viewOffset: 60}, {season: 2, ratingKey: "4", viewCount: 0, viewOffset: 0}]
+    mark = msSeasonMark(season, 1)
+    tEqual([mark.id, mark.label, mark.keys], ["watched", "Mark Season 1 as Watched", ["2", "3"]], "only what is not watched yet")
+    season[1].viewCount = 1
+    season[2].viewOffset = 0
+    mark = msSeasonMark(season, 1)
+    tEqual([mark.id, mark.label, mark.keys], ["seasonClear", "Mark Season 1 as Unwatched", ["1", "2", "3"]], "all of it watched")
+    menu = msSeasonClearMenu(mark)
+    tEqual([menu[0].label, menu[1].id, menu[1].keys.count()], ["Cancel", "unwatched", 3], "asked first, on Cancel")
+    tEqual(msSeasonMark(season, 9), invalid, "no such season")
     facts = msFacts(movie, "movie")
     tEqual(facts[0], {label: "Genre", value: "Science Fiction, Drama"}, "genre fact")
     tEqual(facts[1], {label: "Released", value: "Mar 15, 2026"}, "release fact")
