@@ -1,0 +1,58 @@
+# Media server (Plex and request server) tests for the nreeb fork. GitHub-hosted runners only.
+name: Media server tests
+
+on:
+  push:
+    branches:
+      - feature/media-server
+      - upstream/media-server
+      - 'test/**'
+  pull_request:
+    branches:
+      - feature/media-server
+      - upstream/media-server
+      - 'test/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: media-server-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  media-server:
+    name: Media server tests
+    if: github.repository_owner == 'nreeb'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Suites, the coverage gate (every media server function called from a test) and the lint.
+      - run: npm run test:media
+
+  full-verify:
+    name: Full verify
+    if: github.repository_owner == 'nreeb'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:tools
+      - run: npm run check
+      - run: npm run build
