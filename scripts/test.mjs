@@ -22,14 +22,15 @@ const mediaSuites = {
   MediaServerSetupNavigation: mediaNavigation,
 };
 
-// tests/fixtures/media-server/*.json as one BrightScript function, so the JSON stays the only source:
-// msFixtureText("sync-cases") returns that file's JSON text.
+// tests/fixtures/media-server/*.json and its emby folder as one BrightScript function, so the JSON
+// stays the only source: msFixtureText("sync-cases") and msFixtureText("emby/user") return a file's text.
 let mediaFixtureFile;
 function mediaFixtures() {
   if (mediaFixtureFile) return mediaFixtureFile;
   const folder = 'tests/fixtures/media-server';
   const lines = ['function msFixtureText(name as string) as string'];
-  for (const file of readdirSync(folder).filter((name) => name.endsWith('.json')).sort()) {
+  const files = readdirSync(folder, { recursive: true }).map((name) => name.replaceAll('\\', '/'));
+  for (const file of files.filter((name) => name.endsWith('.json')).sort()) {
     const text = JSON.stringify(JSON.parse(readFileSync(join(folder, file), 'utf8')));
     lines.push(`    if name = "${file.slice(0, -5)}" then return "${text.replaceAll('"', '""')}"`);
   }

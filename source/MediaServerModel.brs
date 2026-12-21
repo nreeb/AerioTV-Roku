@@ -133,6 +133,21 @@ function msFlag(value as dynamic) as dynamic
     return invalid
 end function
 
+' The texts in a list, each once and in order, whatever else another app put in it.
+function msTextList(value as dynamic) as object
+    seen = {}
+    out = []
+    for each entry in msArray(value)
+        text = msText(entry).trim()
+        if text <> "" and not seen.doesExist(text)
+            seen[text] = true
+            out.push(text)
+        end if
+    end for
+    out.sort()
+    return out
+end function
+
 ' Seconds, the unit Video nodes use.
 function msSeconds(milliseconds as dynamic) as integer
     kind = type(milliseconds)

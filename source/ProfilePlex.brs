@@ -24,7 +24,7 @@ end function
 ' invalid when it is not set: a removed part, a blank server id, a part of the wrong type, or a
 ' flag that is neither a boolean nor "true"/"false". Parts this version does not know are ignored.
 function msSyncedSetup(data as dynamic) as object
-    out = {plexServerId: invalid, plexServerName: invalid, seerrUrl: invalid, perProfile: invalid}
+    out = {plexServerId: invalid, plexServerName: invalid, seerrUrl: invalid, perProfile: invalid, embyServerId: invalid, embyServerName: invalid, embyLibraries: invalid, seerrKind: invalid}
     shared = msMap(data)
     plex = msMap(shared["plex"])
     if not msTrue(msFlag(plex["removed"]))
@@ -38,5 +38,17 @@ function msSyncedSetup(data as dynamic) as object
     url = msText(requests["url"]).trim()
     if not msTrue(msFlag(requests["removed"])) and url <> "" then out.seerrUrl = url
     out.perProfile = msFlag(msMap(shared["perProfile"])["on"])
+    emby = msMap(shared["emby"])
+    embyId = msText(emby["serverId"]).trim()
+    if not msTrue(msFlag(emby["removed"])) and embyId <> ""
+        out.embyServerId = embyId
+        out.embyServerName = msText(emby["serverName"])
+        out.embyLibraries = msTextList(emby["libraries"])
+    end if
+    ' Which server's account the request server was signed in with. An app from before Emby moves the
+    ' request server without saying, so a kind older than the request server says nothing about it.
+    signedInWith = msMap(shared["seerrSignIn"])
+    kind = msText(signedInWith["kind"]).trim()
+    if kind <> "" and msTime(signedInWith["changedAt"]) >= msTime(requests["changedAt"]) then out.seerrKind = kind
     return out
 end function
