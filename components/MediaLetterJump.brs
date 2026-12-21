@@ -67,7 +67,9 @@ function letterReaders(kind as string, known as object, missed as object) as obj
     out = []
     plexType = "movie"
     if kind = "series" then plexType = "show"
-    for each section in plexSectionsOn()
+    listed = plexGet("/library/sections")
+    if listed = invalid and msHasPlex(m.store) then missed.push("Plex did not answer")
+    for each section in msSectionsOn(msPlexSections(listed), msArray(m.store.disabledLibraries))
         if section.kind = plexType
             if plexRowsReady(kind, section.id, known) then out.push({id: section.id}) else missed.push("Plex did not answer")
         end if
@@ -457,7 +459,8 @@ function plexRowsReady(kind as string, id as string, known as object) as boolean
             end if
         end for
         start += 500
-        whole = page.count() < 500 or fresh = 0
+        ' Counted as Plex sent them: an entry the app cannot use does not make a page the last one.
+        whole = msArray(msMap(msMap(data).MediaContainer).Metadata).count() < 500 or fresh = 0
     end while
     items.sortBy("k")
     rows = []

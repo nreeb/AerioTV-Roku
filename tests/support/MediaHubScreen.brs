@@ -110,6 +110,7 @@ end function
 ' Plex: one movie library, in the order its "sort" names.
 function msHttp(method as string, url as string, headers as object, body = "" as string, timeoutMs = 12000 as integer) as object
     data = {MediaContainer: {Directory: [{key: "1", type: "movie", title: "Films"}]}}
+    if m.plexListDown = true then return {status: 0, data: invalid, headers: [], body: ""}
     if instr(1, url, "/all?") > 0
         m.plexUrls.push(url)
         if m.plexDown = true then return {status: 0, data: invalid, headers: [], body: ""}
@@ -199,6 +200,7 @@ sub openLibrary(sort as string, withPlex = false as boolean)
     m.letterRows = invalid
     m.playlistDown = false
     m.plexDown = false
+    m.plexListDown = false
     m.gridAt = 0
     m.gridFilling = false
     m.jumpNote = ""
