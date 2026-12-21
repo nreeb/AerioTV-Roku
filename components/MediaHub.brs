@@ -560,6 +560,14 @@ sub onList(result as object)
     end for
     shelf.done = not more
     m.libraries[m.kind] = shelf
+    ' Nothing came because a server did not answer: say so, and ask again next time.
+    if shelf.done and shelf.all.count() = 0 and type(result.silent) = "roArray"
+        m.libraries.delete(m.kind)
+        m.shelfAge.delete(m.kind)
+        drawGrid([])
+        m.status.text = msLibraryEmpty(m.kind, "", "", true)
+        return
+    end if
     index = m.plexIndex[m.kind]
     if index <> invalid and categoryNow() <> "" then linkCopies(shelf.all, index)
     ' Any order but A to Z needs the whole library before it can show its first row.
