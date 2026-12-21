@@ -5,13 +5,13 @@ import { basename, join } from 'node:path';
 
 // The media server (Plex and request server) suites: each loads only what it tests, the shared
 // checks, and fakes for the device-only seams (registry, network, files, nodes).
-const mediaModel = ['source/MediaServerModel.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
+const mediaModel = ['source/MediaServerModel.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerLetters.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
 const mediaSupport = ['source/DispatcharrModel.brs', 'tests/support/MediaServerTestSupport.brs', 'tests/support/MediaServerFakeRegistry.brs'];
-const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaXtreamIndex.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
+const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaXtreamIndex.brs', 'components/MediaLetterJump.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
 const mediaNavigation = ['source/TaskSupport.brs', 'components/VodDeepLinkNavigation.brs', 'components/MediaServerNavigation.brs', 'components/MediaServerSetupNavigation.brs', 'tests/support/MediaServerFakeNodes.brs'];
 // The Library screen over the real library reads: its suite has its own servers and runs the tasks
 // the screen starts, so what makes the task, draws the cards and header buttons or repeats a task function is left out.
-const mediaHub = ['source/TaskSupport.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaXtreamIndex.brs', { file: 'components/MediaHub.brs', without: ['init', 'runTask', 'requestsOn', 'cardNode'] }, { file: 'components/MediaHubCategories.brs', without: ['drawLibBar', 'drawGenres'] }];
+const mediaHub = ['source/TaskSupport.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaXtreamIndex.brs', 'components/MediaLetterJump.brs', { file: 'components/MediaHub.brs', without: ['init', 'runTask', 'requestsOn', 'cardNode'] }, { file: 'components/MediaHubCategories.brs', without: ['drawLibBar', 'drawGenres'] }, 'tests/support/MediaHubScreen.brs'];
 const mediaSuites = {
   MediaServerPrimitives: [],
   MediaServerParsers: [],
@@ -24,6 +24,10 @@ const mediaSuites = {
   MediaServerNavigation: mediaNavigation,
   MediaServerSetupNavigation: mediaNavigation,
   MediaHubLibrary: mediaHub,
+  MediaHubLetters: mediaHub,
+  MediaHubLetterSources: mediaHub,
+  MediaHubLetterFailures: mediaHub,
+  MediaHubLetterRules: mediaHub,
 };
 
 // A component file without the named subs and functions, for a suite that has its own.
@@ -388,7 +392,7 @@ for (const name of requested.length ? requested : suites) {
     ...(suite === 'XtreamGuideOverride' ? ['components/ConnectionNavigation.brs', 'components/GuideCache.brs', 'source/ConnectionStoreModel.brs', 'source/XtreamModel.brs', 'source/XtreamArchiveModel.brs'] : []),
     ...(suite === 'MappingTask' ? ['components/MappingTask.brs'] : []),
     ...(suite === 'MappingDetailModel' ? ['components/MappingDetailFetch.brs'] : []),
-    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerModel.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'] : []),
+    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerModel.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerLetters.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'] : []),
     `tests/${suite}.test.brs`,
     ...(suite === 'PlayerLifecycle' ? [`tests/entries/${name}.brs`] : []),
   ];

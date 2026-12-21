@@ -258,7 +258,8 @@ end function
 
 ' Takes from the sources' buffers in the chosen order until one that has more runs dry. Each source
 ' sends its titles already in that order; one that cannot (source.last) waits for all the others.
-' A title already listed gains the other copy instead of appearing twice.
+' A title already listed gains the other copy instead of appearing twice. folded = every source comes
+' in the app's own order of names, so they are compared as the app does.
 function msMergeStep(merge as object, all as object, limit = 60 as integer) as integer
     added = 0
     sort = msText(merge.sort)
@@ -276,7 +277,7 @@ function msMergeStep(merge as object, all as object, limit = 60 as integer) as i
                 if source.buffer.count() = 0
                     if not source.done then return added
                 else
-                    head = msMergeHead(source, sort)
+                    head = msMergeHead(source, sort, merge.folded = true)
                     if pick = invalid or msMergeBefore(head, best)
                         pick = source
                         best = head
@@ -290,7 +291,7 @@ function msMergeStep(merge as object, all as object, limit = 60 as integer) as i
         end if
         card = pick.buffer.shift()
         pick.rank = best.rank
-        if best.down and msLowerFirst(card)
+        if best.down and merge.folded <> true and msLowerFirst(card)
             msHoldCard(merge.held, card)
         else
             if best.down then added += msMergeHeld(merge, all, msSortKey(card))
@@ -319,14 +320,15 @@ end function
 
 ' The source's next card in the merge. A source's rank never goes back: a title its server files
 ' under no year stays with the undated ones though its name holds a year.
-function msMergeHead(source as object, sort as string) as object
+function msMergeHead(source as object, sort as string, folded = false as boolean) as object
     card = source.buffer[0]
     if source.last = true then return {rank: 99999.0, title: msSortKey(card), down: false}
     rank = msSortRank(card, sort)
     if source.rank <> invalid and source.rank > rank then rank = source.rank
     ' Z to A compares names as they are: servers that file lower-case names after "Z" send them
     ' first, and compared in lower case one "a" would hold up that whole source.
-    if sort = "titleDesc" then return {rank: rank, title: msText(card.title), down: true}
+    if sort = "titleDesc" and not folded then return {rank: rank, title: msText(card.title), down: true}
+    if sort = "titleDesc" then return {rank: rank, title: msSortKey(card), down: true}
     return {rank: rank, title: msSortKey(card), down: false}
 end function
 
@@ -378,15 +380,15 @@ function msMergePlace(merge as object, all as object, card as object) as boolean
         if at = invalid
             at = merge.seen[key]
             ' The same name under another id is another film.
-            if at <> invalid and card.tmdbId <> "" and all[at].tmdbId <> "" and all[at].tmdbId <> card.tmdbId then at = invalid
+            if at <> invalid and card.tmdbId <> "" and at.tmdbId <> "" and at.tmdbId <> card.tmdbId then at = invalid
         end if
     end for
     grew = at = invalid
     if grew
-        at = all.count()
+        at = card
         all.push(card)
     else
-        hit = all[at]
+        hit = at
         for each name in ["playlistId", "ratingKey", "tmdbId", "poster"]
             if hit[name] = "" then hit[name] = card[name]
         end for
