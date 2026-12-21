@@ -151,6 +151,15 @@ sub libraryTests()
     film = msCard({title: "Arrival", year: 2016, ratingKey: "7"})
     onTaskResult(tEvent(late, {op: "library", ok: true, sources: [{id: "1", offset: 60, page: 1, done: true, buffer: [film]}], token: late.request.token}))
     tEqual([m.libraries.series.all.count(), m.shownGrid.count()], [1, 1], "TV Shows holds only its own")
+    ' A server that did not answer is not an empty library, and is asked again next time.
+    resetHub()
+    m.sub = "library"
+    showLibrary()
+    task = m.tasks.list
+    onTaskResult(tEvent(task, {op: "library", ok: true, sources: [], silent: [""], token: task.request.token}))
+    tEqual([m.status.text, m.libraries.movie], ["The media server did not answer. Open Library again to try once more.", invalid], "said, and not kept")
+    showLibrary()
+    tEqual(asked("library"), 2, "asked again")
 end sub
 
 ' ---- Leaving altogether ----
