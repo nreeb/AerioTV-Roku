@@ -1,0 +1,21 @@
+# Fork only. Fails when the agent guidance names code that no longer exists.
+name: Agent guidance
+
+on:
+  push:
+    branches: [EnhancedMain, feature/media-server]
+  pull_request:
+    branches: [EnhancedMain, feature/media-server]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guidance:
+    if: github.repository_owner == 'nreeb'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/check-agent-guidance.mjs
