@@ -193,15 +193,28 @@ function embyLibrary(plexType as string, kind = "Emby" as string) as object
     return library
 end function
 
+' One Emby or Jellyfin library as a source of opLibrary. Its id names the server, since two servers'
+' libraries can have the same number.
+function embySource(view as string, sort as string, kind = "Emby" as string) as object
+    source = {id: msServerKey(embyTag(kind), view), emby: true, offset: 0, page: 1, done: false, buffer: []}
+    if sort = "ratingDesc" then source.last = true
+    return source
+end function
+
+function embySourcePath(kind as string, source as object, sort as string) as string
+    plexType = "movie"
+    if kind = "series" then plexType = "show"
+    if source.last = true then sort = "titleAsc"
+    return embyLibraryPath(msKeyId(source.id), plexType, source.offset, 60, sort, msKeyLabel(source.id))
+end function
+
 ' The next page of one Emby or Jellyfin library. The answer says how many titles there are, so the last page
 ' needs no empty one after it. A server that is away ends its part of the list; the rest still shows.
-sub embyBatch(source as object, plexType as string)
-    kind = "Emby"
-    if msText(source.server) <> "" then kind = source.server
-    body = embyGet(embyLibraryPath(source.id, plexType, source.offset, 60, kind), kind)
-    source.buffer = embyCards(msEmbyItems(body, embyTag(kind)))
-    source.offset += 60
-    source.done = body = invalid or source.offset >= msNumber(msMap(body).TotalRecordCount)
+sub embyBatch(kind as string, source as object, sort as string)
+    server = msKeyLabel(source.id)
+    body = embyGet(embySourcePath(kind, source, sort), server)
+    if body = invalid then source.partial = true
+    takeBatch(source, embyCards(msEmbyItems(body, embyTag(server))), sort, body = invalid or source.offset + 60 >= msNumber(msMap(body).TotalRecordCount))
 end sub
 
 ' Whether the request server's own media server has a title a request was for.
