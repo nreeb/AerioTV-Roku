@@ -1,5 +1,6 @@
 sub main()
     testEpisodeSeek()
+    testFromServer()
     item = vodNormalize({id: 2, uuid: "movie-2", name: "A movie"}, "movie")
     state = vodStateUpdate(invalid, item, {position: 100, duration: 1000, watchlist: true})
     if vodResumePosition(state[0], 1000) <> 100 then stop
@@ -172,6 +173,27 @@ sub recommendedTests()
     if result.seeds.count() <> 2 or result.seeds[0].key <> "series:7" or result.seeds[0].weight <> 1 then stop
     if result.seeds[1].key <> "series:9" or result.seeds[1].weight < 0.29 or result.seeds[1].weight > 0.31 then stop
     if not result.seen["series:8"] or result.seen.doesExist("movie:5") then stop
+end sub
+
+' A media server's play of a title the playlist has.
+sub testFromServer()
+    item = vodNormalize({id: 7, uuid: "srv-7", name: "Pilot", series: {id: 42, name: "Prairie Doctors"}, season_number: 2, episode_number: 1}, "episode")
+    state = vodStateUpdate([], item, {position: 0, duration: 2700, watched: false, fromServer: true})
+    if state.count() <> 1 or state[0].fromServer <> true or state[0].season <> "2" or state[0].episode <> "1" or state[0].seriesTitle <> "Prairie Doctors" then stop
+    if vodLastEpisode(state, "42").key <> item.key then stop
+    ' Watched there takes none of the forty places, and never the "full" notice.
+    for i = 1 to 40
+        state = vodStateUpdate(state, vodNormalize({id: i + 100, uuid: "pin-" + i.toStr(), name: "Pin"}, "movie"), {watchlist: true})
+    end for
+    state = vodStateUpdate(state, item, {position: 0, watched: true, fromServer: true})
+    if state = invalid then stop
+    if state.count() <> 41 or vodStatePinned(state[40]) then stop
+    if vodStateUpdate(state, item, {watched: true}) <> invalid then stop
+    ' Played on the playlist since: a row like any other.
+    state = vodStateUpdate(state, item, {position: 60, watched: false})
+    for each row in vodState(state)
+        if row.key = item.key and (row.fromServer = true or row.position <> 60) then stop
+    end for
 end sub
 
 sub testEpisodeSeek()
