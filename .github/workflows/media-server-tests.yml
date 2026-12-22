@@ -4,11 +4,13 @@ name: Media server tests
 on:
   push:
     branches:
+      - EnhancedMain
       - feature/media-server
       - upstream/media-server
       - 'test/**'
   pull_request:
     branches:
+      - EnhancedMain
       - feature/media-server
       - upstream/media-server
       - 'test/**'

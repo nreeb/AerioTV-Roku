@@ -28,3 +28,5 @@ the mandatory push workflow). It is imported here so the two cannot drift:
   `docs/MEDIA-SERVERS.md` is the reference.
 - Playback, guide, sync or data work: the rules in `.claude/rules/` load with the files. Skills:
   `verify` before a commit, `playback-debugging`, `guide-debugging`, and `sync-change` for synced data.
+- Any change to start-up, a screen, the guide, a title page, Play or a refresh: follow the
+  `performance` skill; `docs/Performance.md` is the reference.
