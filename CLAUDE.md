@@ -26,3 +26,5 @@ the mandatory push workflow). It is imported here so the two cannot drift:
   not run, and keep a bead open until its own criteria are met.
 - Plex, Emby, Jellyfin or request server work: start with the `media-server-change` skill;
   `docs/MEDIA-SERVERS.md` is the reference.
+- Playback, guide, sync or data work: the rules in `.claude/rules/` load with the files. Skills:
+  `verify` before a commit, `playback-debugging`, `guide-debugging`, and `sync-change` for synced data.
