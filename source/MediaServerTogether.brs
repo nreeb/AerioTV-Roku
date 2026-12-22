@@ -91,8 +91,7 @@ function msEpisodesTogether(first as object, second as object) as object
             msInsert(out, at, e)
         else if msText(same[msEpisodeField(e.ratingKey)]) = ""
             same[msEpisodeField(e.ratingKey)] = e.ratingKey
-            if (same.viewCount > 0) <> (e.viewCount > 0) then same.marksDiffer = true
-            if msTrue(e.marksDiffer) then same.marksDiffer = true
+            if (same.viewCount > 0) <> (e.viewCount > 0) or msTrue(e.marksDiffer) then same.marksDiffer = true
             ' The copies the second's own episode already knew.
             if msText(e.plexKey) <> "" then same.plexKey = e.plexKey
             if e.seenAt > same.seenAt and msSameLength(same.duration, e.duration)

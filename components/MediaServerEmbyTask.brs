@@ -320,9 +320,9 @@ function embyViewsPath(kind = "Emby" as string) as string
     return embyUserPath(kind, "Views", "IncludeExternalContent=false")
 end function
 
-' A page of one library, by name.
-function embyLibraryPath(view as string, plexType as string, start as integer, size as integer, kind = "Emby" as string) as string
-    return embyUserPath(kind, "Items", "ParentId=" + msEncode(view) + "&Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&Fields=" + embyFields(kind) + "&SortBy=SortName&SortOrder=Ascending&StartIndex=" + start.toStr() + "&Limit=" + size.toStr() + "&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=true")
+' A page of one library, in the chosen order.
+function embyLibraryPath(view as string, plexType as string, start as integer, size as integer, sort = "titleAsc" as string, kind = "Emby" as string) as string
+    return embyUserPath(kind, "Items", "ParentId=" + msEncode(view) + "&Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&Fields=" + embyFields(kind) + "&SortBy=" + msEmbySort(sort) + "&StartIndex=" + start.toStr() + "&Limit=" + size.toStr() + "&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=true")
 end function
 
 ' A whole library in as little as marking other titles needs: names, years and TMDB ids.

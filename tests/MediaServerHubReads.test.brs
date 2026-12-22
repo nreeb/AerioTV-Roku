@@ -63,6 +63,9 @@ sub resetHub()
     m.providerFor = {}
     m.wantContent = false
     m.wantLetter = invalid
+    m.gridAt = 0
+    m.gridFilling = false
+    m.jumpNote = ""
     m.status = {text: ""}
     m.kinds = {active: false}
     m.subs = {active: false}
@@ -137,11 +140,11 @@ sub libraryTests()
     tEqual([m.libraries.movie, m.status.text], [invalid, "Loading..."], "the replaced read's answer is not taken either")
     ' Left between the first answer and the first titles.
     source = {id: "1", offset: 60, page: 1, done: false, buffer: []}
-    m.libraries.movie = {all: [], merge: {seen: {}, sources: [source]}, done: false}
+    m.libraries.movie = {all: [], sort: "", partial: false, merge: {seen: {}, sources: [source]}, done: false}
     showLibrary()
     tEqual([asked("library"), m.status.text], [3, "Loading..."], "it reads on instead of saying there are no movies")
     ' Another tab's page still on its way is not put on this one's shelf.
-    shelf = {all: [msCard({kind: "series", title: "Dark", year: 2017, ratingKey: "9"})], merge: {seen: {}, sources: []}, done: true}
+    shelf = {sort: "", partial: false, all: [msCard({kind: "series", title: "Dark", year: 2017, ratingKey: "9"})], merge: {seen: {}, sources: []}, done: true}
     m.libraries.series = shelf
     m.shelfAge.series = CreateObject("roTimespan")
     late = m.tasks.list
@@ -156,10 +159,16 @@ sub libraryTests()
     m.sub = "library"
     showLibrary()
     task = m.tasks.list
-    onTaskResult(tEvent(task, {op: "library", ok: true, sources: [], silent: [""], token: task.request.token}))
-    tEqual([m.status.text, m.libraries.movie], ["The media server did not answer. Open Library again to try once more.", invalid], "said, and not kept")
+    onTaskResult(tEvent(task, {op: "library", ok: true, sources: [], sort: sortNow(), first: true, back: false, silent: [""], token: task.request.token}))
+    tEqual([m.status.text, m.libraries.movie, m.shelfAge.movie], ["The media server did not answer. Open Library again to try once more.", invalid, invalid], "said, and not kept")
     showLibrary()
     tEqual(asked("library"), 2, "asked again")
+    ' Every server answered and none has a title: that library is empty, and kept.
+    task = m.tasks.list
+    onTaskResult(tEvent(task, {op: "library", ok: true, sources: [], sort: sortNow(), first: true, back: false, token: task.request.token}))
+    tEqual([m.status.text, m.libraries.movie.done], ["No Movies", true], "an empty library that answered")
+    showLibrary()
+    tEqual(asked("library"), 2, "not asked again")
 end sub
 
 ' ---- Leaving altogether ----
