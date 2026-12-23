@@ -27,6 +27,17 @@ resource audit. Use `PHYSICAL-VALIDATION-CURRENT.txt` for all pending checks.
   retune and app exit cancel old work. **Back-to-mini continues the same session**
   and does not cancel recovery, consistent with the accepted player contract.
 
+### Later change (2026-12-22): a playhead that stops while `playing`
+
+The line above no longer holds in full. `checkFrozenPlayhead` (rule: `frozenPlayheadStep` in
+`source/PlaybackModel.brs`) watches the live reader's `position` once a second. When the position has moved
+three times on this reader and then stays put for 12 seconds while the state is still `playing`, it spends the same one
+midstream reconnect. With that budget used it shows one notice and starts nothing; it never opens the
+failure dialog. It stands back while paused, buffering, during a pending channel change and during source
+operations or picture recovery, and a reader whose position never moved, or jumped only once, cannot trigger it. A frozen picture
+with sound still running is not covered: the position keeps moving there. Checked in the harness only
+(`LiveRecovery`, `PlaybackModel` suites); not run on a Roku.
+
 ## UI and manual intent
 
 Buffering hints show native state and monotonic elapsed seconds, without invented

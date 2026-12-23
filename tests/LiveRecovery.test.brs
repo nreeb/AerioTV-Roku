@@ -65,7 +65,74 @@ sub main()
     m.liveBufferWatch.clock = elapsedClock(99999)
     checkLivePlayback()
     if m.liveRetryCount <> 0 then stop
+
+    ' Frozen while "playing": the playhead ran, then stops for 12 seconds. One reconnect.
+    resetLive()
+    m.video.state = "playing"
+    runPlayhead(5.0)
+    m.frozenWatch.clock = elapsedClock(14999)
+    checkFrozenPlayhead()
+    if m.liveRetryCount <> 0 then stop
+    m.frozenWatch.clock = elapsedClock(15000)
+    checkFrozenPlayhead()
+    if m.liveRetryCount <> 1 or m.streamReady or m.video.control <> "play" then stop
+    checkFrozenPlayhead()
+    if m.frozenWatch <> invalid then stop
+    ' With the reconnect used, the next stop is said once and nothing is started or failed.
+    m.streamReady = true
+    m.video.state = "playing"
+    m.notice = ""
+    m.failed = false
+    serial = m.video.content.serial
+    runPlayhead(1.0)
+    m.frozenWatch.clock = elapsedClock(15000)
+    checkFrozenPlayhead()
+    if m.liveRetryCount <> 1 or m.video.content.serial <> serial or m.failed = true then stop
+    if instr(1, m.notice, "Playback looks frozen") = 0 then stop
+    m.notice = ""
+    m.frozenWatch.clock = elapsedClock(60000)
+    checkFrozenPlayhead()
+    if m.notice <> "" then stop
+    ' A playhead that never moves or jumps once, a pause, a channel switch and a new reader all stand back.
+    resetLive()
+    m.video.state = "playing"
+    m.video.position = 0
+    checkFrozenPlayhead()
+    m.frozenWatch.clock = elapsedClock(99999)
+    checkFrozenPlayhead()
+    if m.liveRetryCount <> 0 then stop
+    m.video.position = 900.0
+    checkFrozenPlayhead()
+    m.frozenWatch.clock = elapsedClock(199999)
+    checkFrozenPlayhead()
+    if m.liveRetryCount <> 0 or instr(1, m.notice, "frozen") > 0 then stop
+    runPlayhead(3.0)
+    m.video.state = "paused"
+    checkFrozenPlayhead()
+    if m.frozenWatch <> invalid then stop
+    m.video.state = "playing"
+    runPlayhead(10.0)
+    m.pendingChannel = {uuid: "new"}
+    m.frozenWatch.clock = elapsedClock(99999)
+    checkFrozenPlayhead()
+    if m.frozenWatch <> invalid or m.liveRetryCount <> 0 then stop
+    m.pendingChannel = invalid
+    runPlayhead(20.0)
+    m.video.content = testContent(9)
+    m.frozenWatch.clock = elapsedClock(99999)
+    checkFrozenPlayhead()
+    if m.liveRetryCount <> 0 or m.frozenWatch.content.serial <> 9 then stop
     print "ALL TESTS PASSED"
+end sub
+
+' A playhead seen at four positions a second apart: three moves, the least that counts as running.
+sub runPlayhead(start as float)
+    for i = 0 to 3
+        m.video.position = start + i
+        checkFrozenPlayhead()
+        m.frozenWatch.clock = elapsedClock(i * 1000 + 1000)
+    end for
+    m.frozenWatch.clock = elapsedClock(3000)
 end sub
 
 sub resetLive()

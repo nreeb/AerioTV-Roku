@@ -16,4 +16,7 @@ paths:
 - XMLTV is read from a file in small slices. Do not load the text whole or build one XML tree of it.
 - Program artwork addresses are not written to the cache (`metadataCacheGuidePayload`).
 - A refresh, a loaded logo or a timer must not move focus or the selected cell. Keep the selection by `uuid`.
+- The now line is drawn in pieces: one node in each row under its tiles, and one in each tile after its fill
+  and before its labels (`guideCellNowOffset`). Never put one line over the whole grid: it strikes through
+  titles. A node added to a tile after its labels is drawn over the text.
 - A failed window, mapping or logo is an honest state with its own text. Do not show it as "no programs".
