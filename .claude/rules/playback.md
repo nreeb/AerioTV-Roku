@@ -13,6 +13,10 @@ paths:
   picture recovery (`PlaybackBridgeTask`), which holds a second client for up to 12 seconds, by hand only.
 - A tune has two budgets: the user's `liveStartupRetries` and one midstream reconnect. The reconnect spends
   what is left of the first (`retryInterruptedLive`). Never add a third retry that ignores them.
+- A playhead that kept moving and then stands still for 12 seconds while Video says "playing" spends that same
+  one reconnect (`checkFrozenPlayhead`, `frozenPlayheadStep`). With it used, it says so once and starts
+  nothing. A reader whose playhead never moved is left alone. Sound going on over a frozen picture is not
+  this rule: that is still found only after a source switch (`checkSourceVideo`) or recovered by hand.
 - 401, 403, 429, a connection limit and a 503 that says the channel is stopping are not reconnected
   midstream.
 - Never reuse a content node: clone it without children, and compare with `isSameNode`. Stop events arrive

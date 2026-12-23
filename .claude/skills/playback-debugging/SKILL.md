@@ -21,7 +21,8 @@ another component and are not covered here.
 | "In use" or a limit after a zap | The old stream was not freed yet, or a second reader is open | `commitChannelSwitch`, `stopPlayback`, `closeOwnedHlsSession` | PlayerLifecycle: order of stop and play |
 | Plays, then the dialog on the second break | The one midstream reconnect was used; it is per tune | `retryInterruptedLive`, `m.liveRetryCount` | LiveRecovery |
 | Buffers on and on after playing | Each stall is under 20 seconds, or a zap or source change is pending | `checkLivePlayback` | LiveRecovery |
-| Picture frozen, sound or clock goes on | State is still "playing": nothing detects this alone. Recover is by hand | `recoverFrozenPicture`, `PlaybackBridgeTask` | Needs a Roku |
+| Picture and sound both stop, state still "playing" | The playhead ran, then stood still 12 seconds: the one midstream reconnect, or a notice when it is used | `checkFrozenPlayhead`, `frozenPlayheadStep` | LiveRecovery, PlaybackModel; whether a Roku ever holds "playing" this way needs a Roku |
+| Picture frozen, sound goes on | State is still "playing" and the playhead moves: nothing detects this alone. Recover is by hand | `recoverFrozenPicture`, `PlaybackBridgeTask` | Needs a Roku |
 | Picture, no sound | Codec this Roku cannot decode; AAC not offered by the server | `checkPlaybackAudio`, `retryUnsupportedAacDecode` | AacStartup; the codec needs a Roku |
 | One channel keeps using AAC on Auto | It was silent once and is remembered by `uuid`, also after its source changed | `checkPlaybackAudio`, `m.accountPreferences.aacChannels` | PlayerLifecycle |
 | Long wait before anything with Always AAC | Waiting up to 20 seconds for the server's profile list | `deferRequiredAacTune`, `processAacWait` | AacStartup |
@@ -51,6 +52,7 @@ They print to the developer console of the Roku, which needs the owner's leave
 | `[playback] code= ... detail=` | The player's own error, cleaned. The detail decides which recovery runs |
 | `[startup-recovery] local retry 1/2` | Never started; retry within the user's budget |
 | `[live-recovery] local reconnect 1/1` | Was playing; the only midstream reconnect of this tune |
+| `[live-recovery] playhead stopped while playing` | Position stood still 12 seconds in "playing"; a reconnect or the frozen notice follows |
 | `[audio-recovery]`, `[aac-profile]`, `[aac-recovery]` | The AAC path: replaced decoder, profile list, late stop |
 | `[hls-session]` | Session opened, busy retry, or closed with the server's status |
 | `[picture-recovery]`, `[source-switch]` | Client counts before and after: more than one means others watch |

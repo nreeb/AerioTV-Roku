@@ -1615,6 +1615,7 @@ sub onPlayerClock()
     checkStartupPlayback()
     checkHlsMint()
     checkLivePlayback()
+    checkFrozenPlayhead()
 end sub
 
 sub updateLivePresentation()

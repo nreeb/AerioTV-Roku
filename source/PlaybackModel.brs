@@ -150,6 +150,25 @@ function sourceVideoStalled(previous as dynamic, current as dynamic, declaredRad
     return abs(current.video - previous.video) < 0.01
 end function
 
+' A live picture that stops while the player still reports "playing": the playhead has moved on
+' this reader three times, then stays put for 12 seconds. A reader whose playhead never moved, or
+' only jumped once from zero to its first timestamp, is left alone, so a stream that reports no
+' running position cannot look frozen. Reports once per stop; a playhead that moves again starts
+' a new count. Pure: the caller passes the reader's own elapsed milliseconds
+' and drops the watch when the reader, the state or the channel changes.
+function frozenPlayheadStep(watch as dynamic, playing as boolean, position as dynamic, elapsedMs as integer) as object
+    kind = type(position)
+    numeric = kind = "Double" or kind = "roDouble" or kind = "Float" or kind = "roFloat" or kind = "Integer" or kind = "roInt" or kind = "roInteger"
+    if not playing or not numeric then return {watch: invalid, frozen: false}
+    if type(watch) <> "roAssociativeArray" then return {watch: {position: position, sinceMs: elapsedMs, moves: 0, reported: false}, frozen: false}
+    if abs(position - watch.position) >= 0.05
+        return {watch: {position: position, sinceMs: elapsedMs, moves: watch.moves + 1, reported: false}, frozen: false}
+    end if
+    if watch.moves < 3 or watch.reported = true or elapsedMs - watch.sinceMs < 12000 then return {watch: watch, frozen: false}
+    watch.reported = true
+    return {watch: watch, frozen: true}
+end function
+
 function sanitizePlaybackDiagnostic(detail as string, apiKey = "" as string) as string
     if apiKey <> ""
         offset = instr(1, detail, apiKey)

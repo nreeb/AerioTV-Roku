@@ -62,3 +62,30 @@ sub checkLivePlayback()
     if retryInterruptedLive("buffering", -2, "") then return
     failLivePlayback(-2, "Live playback remained buffering for 20 seconds. The automatic reconnect budget is exhausted.")
 end sub
+
+' A picture frozen while Video still says "playing" never reaches the buffering rule above. It
+' spends the same one midstream reconnect; with that used, it says so once and starts nothing.
+sub checkFrozenPlayhead()
+    if m.playingChannel = invalid or not m.streamReady or m.video.state <> "playing"
+        m.frozenWatch = invalid
+        return
+    end if
+    if m.pendingChannel <> invalid or m.heldZap <> "" or m.recoveryTask <> invalid or m.sourceTask <> invalid or m.sourceWatchState <> invalid
+        m.frozenWatch = invalid
+        return
+    end if
+    if m.frozenWatch <> invalid
+        if not m.frozenWatch.content.isSameNode(m.video.content) then m.frozenWatch = invalid
+    end if
+    if m.frozenWatch = invalid
+        clock = CreateObject("roTimespan")
+        clock.mark()
+        m.frozenWatch = {content: m.video.content, clock: clock, rule: invalid}
+    end if
+    result = frozenPlayheadStep(m.frozenWatch.rule, true, m.video.position, m.frozenWatch.clock.totalMilliseconds())
+    m.frozenWatch.rule = result.watch
+    if not result.frozen then return
+    print "[live-recovery] playhead stopped while playing"
+    if retryInterruptedLive("buffering", -2, "") then return
+    showNotice("Playback looks frozen and the automatic reconnect was already used. Choose the channel again to restart it.")
+end sub
