@@ -6,6 +6,14 @@ the mandatory push workflow). It is imported here so the two cannot drift:
 
 @AGENTS.md
 
+## Ledger first
+Every bug, feature and parity gap starts with a row in the upstream ledger, one file for all three
+apps, kept on the Android fork:
+https://github.com/nreeb/AerioTV-Android/blob/EnhancedMain/docs/upstream-ledger.md
+The process to follow is beside it:
+https://github.com/nreeb/AerioTV-Android/blob/EnhancedMain/.claude/skills/upstream-ledger/SKILL.md
+No work starts, and nothing goes to a parent project, without it.
+
 ## Claude-specific working rules
 
 - The main checkout may contain the owner's uncommitted edits and untracked
