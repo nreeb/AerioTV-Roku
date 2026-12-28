@@ -42,6 +42,7 @@ sub loadM3u()
         if type(event) = "roUrlEvent"
             if event.getInt() = 1
                 status = event.getResponseCode()
+                failure = m3uDownloadFailure(status)
                 exit while
             end if
         end if

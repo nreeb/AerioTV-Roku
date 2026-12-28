@@ -91,3 +91,13 @@ function m3uParsePlaylist(body as string) as object
     if channels.count() = 0 then return failure
     return {ok: true, channels: channels, groups: serverGroupOrder(groups)}
 end function
+
+' The server answered, or the connection failed, before the time was up. A code
+' below 100 is Roku's own network error, not an answer. Never name the URL.
+function m3uDownloadFailure(status as integer) as string
+    if status < 100 then return "Could not reach the playlist server."
+    code = " (HTTP " + status.toStr() + ")."
+    if status = 401 or status = 403 then return "The playlist server refused access" + code
+    if status = 404 or status = 410 then return "The playlist was not found on the server" + code
+    return "The playlist server did not send the playlist" + code
+end function
