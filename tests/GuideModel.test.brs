@@ -178,6 +178,14 @@ sub main()
     flags = programFlagPills({is_premiere: true, is_finale: true}, settings, 300)
     if flags[0].color <> "0x9B59B6FF" or flags[1].color <> "0x9B59B6FF" then stop
     if programEpisodeText({season: "2", episode: "3"}, settings) <> "S2E3" then stop
+    assertEqual(guideUsesXmltv("m3u", ""), true, "M3U has only a whole guide file")
+    assertEqual(guideUsesXmltv("dispatcharr", ""), false, "Dispatcharr answers for one window at a time")
+    assertEqual(guideUsesXmltv("dispatcharr", "https://guide.example.test/feed.xml"), true, "chosen XMLTV address is a whole file")
+    hours = 10800
+    ahead = guideXmltvNeighbors(0, [0, hours], 1, 0, hours * 10)
+    assertEqual(FormatJson(ahead), FormatJson([hours, hours * 2, hours * 3]), "reads on the way the viewer goes")
+    back = guideXmltvNeighbors(hours * 5, [hours * 5, hours * 4], -1, hours * 3, hours * 10)
+    assertEqual(FormatJson(back), FormatJson([hours * 4, hours * 3]), "stops at the oldest day the guide shows")
     print "ALL TESTS PASSED"
 end sub
 

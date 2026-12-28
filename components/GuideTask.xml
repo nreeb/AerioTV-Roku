@@ -7,6 +7,7 @@
     <field id="guideUrl" type="string" />
     <field id="apiKey" type="string" />
     <field id="windowStart" type="integer" />
+    <field id="neighborWindows" type="array" />
     <field id="allowedKeys" type="assocarray" />
     <field id="scope" type="string" />
     <field id="generation" type="string" />

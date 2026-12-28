@@ -70,6 +70,14 @@ sub main()
         check(m.downloadUrl = "" and m.requests = 0 and not m.top.result.ok, "untrusted credential-bearing guide URL is never requested")
         check(instr(1, FormatJson(m.top.result), "fixture") = 0, "guide rejection is secret-free")
     end for
+
+    ' A guide left open for an hour, looking every 30 seconds for the windows on
+    ' screen and the next one, as GuideView does.
+    count = wholeGuideDownloads(120)
+    print "whole guide downloads in one hour: "; count
+    check(count = 1, "an open guide downloads the whole file once in an hour, not for every window every five minutes")
+    count = wholeGuideDownloads(121)
+    check(count = 2, "after the hour the guide is downloaded again")
     print "ALL TESTS PASSED"
 end sub
 
@@ -89,21 +97,81 @@ sub resetTask()
     ]
 end sub
 
+function wholeGuideDownloads(ticks as integer) as integer
+    first = "1700006400".toInt()
+    cache = guideNewCache()
+    m.store = {}
+    m.guideXml = "<tv>"
+    for i = 0 to 9
+        m.guideXml += guideFileProgram(first + i * 10800 + 60)
+    end for
+    m.guideXml += "</tv>"
+    total = 0
+    for tick = 0 to ticks - 1
+        m.simulated = first + tick * 30
+        windows = [first, first + 10800, first + 21600]
+        for each start in windows
+            if not guideCacheHas(cache, start, m.simulated)
+                resetTask()
+                m.guideFile = true
+                m.top.providerType = "m3u"
+                m.top.guideUrl = "https://guide.example.test/feed.xml"
+                m.top.windowStart = start
+                m.top.neighborWindows = guideXmltvNeighbors(start, windows, 1, first, first + 864000)
+                loadWindow()
+                check(m.top.result.ok, "window loads")
+                check(m.top.result.index.Station.count() = 1, "each window has its own program")
+                total += m.downloads
+                guideCachePut(cache, start, m.top.result.index, m.simulated, guideXmltvLifetime())
+            end if
+        end for
+    end for
+    m.guideFile = false
+    m.simulated = invalid
+    return total
+end function
+
+' The test runtime has no file sizes, so the made-up file goes to the parser
+' in one piece. Reading, splitting and storing the windows is the real code.
+function xmltvReadDownloadedWindows(path, start, allowedKeys, neighbors)
+    state = xmltvWindowState(start, start + 10800, allowedKeys)
+    xmltvAddNeighbors(state, neighbors)
+    xmltvConsumeChunk(state, m.guideXml)
+    return {ok: state.error = "", message: state.error, index: state.index, neighbors: state.windowStart <> state.mainStart or state.windowEnd <> state.mainEnd}
+end function
+
+function guideFileProgram(startsAt as integer) as string
+    times = []
+    for each at in [startsAt, startsAt + 3600]
+        date = CreateObject("roDateTime")
+        date.fromSeconds(at)
+        iso = date.toISOString()
+        times.push(left(iso, 4) + mid(iso, 6, 2) + mid(iso, 9, 2) + mid(iso, 12, 2) + mid(iso, 15, 2) + mid(iso, 18, 2) + " +0000")
+    end for
+    return "<programme start=""" + times[0] + """ stop=""" + times[1] + """ channel=""Station""><title>Made up</title></programme>"
+end function
+
 function xmltvDownloadToFile(url, path, sendSourceReferer = true as boolean)
     m.downloads++
+    if m.guideFile = true then return {ok: true}
     m.downloadUrl = url
     m.sendSourceReferer = sendSourceReferer
     return {ok: false, message: "Fixture download failure."}
 end function
 
 function metadataCacheRead(scope, kind, key, generation, now, authorized)
-    return m.cached
+    if m.simulated = invalid then return m.cached
+    entry = m.store[kind + key]
+    if entry = invalid then return {state: "miss"}
+    if m.simulated - entry.fetched >= metadataCachePolicy(kind).ttl then return {state: "miss"}
+    return {state: "fresh", payload: entry.payload, fetched: entry.fetched}
 end function
 
 function metadataCacheWrite(scope, kind, key, generation, now, payload)
     if m.top.cancelRequested then return false
     m.writes++
     m.written = payload
+    if m.simulated <> invalid then m.store[kind + key] = {payload: payload, fetched: m.simulated}
     return true
 end function
 

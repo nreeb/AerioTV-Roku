@@ -349,6 +349,11 @@ sub loadVisibleWindows()
                 m.task.guideUrl = m.guideUrl
                 m.task.apiKey = m.key
                 m.task.windowStart = start
+                if guideUsesXmltv(m.providerType, m.guideUrl)
+                    lowest = guideWindowStart(now - m.settings.historyDays * 86400)
+                    highest = guideWindowStart(now + m.settings.futureDays * 86400 - 1)
+                    m.task.neighborWindows = guideXmltvNeighbors(start, windows, m.direction, lowest, highest)
+                end if
                 m.task.allowedKeys = m.allowedKeys
                 m.task.scope = m.cacheScope
                 m.task.generation = m.cacheGeneration
@@ -374,7 +379,7 @@ sub onWindowLoaded(event as object)
     if result.ok
         fetched = uiNow()
         if result.fetched <> invalid then fetched = result.fetched
-        guideCachePut(m.cache, result.windowStart, result.index, fetched)
+        guideCachePut(m.cache, result.windowStart, result.index, fetched, guideWindowLifetime())
         m.forceGuideFetch = false
         print "[guide-cache] source="; result.source; " resident="; m.cache.order.count(); " ms-after-lineup="; m.metadataElapsed.totalMilliseconds()
         changedReminder = false
@@ -425,6 +430,11 @@ sub onWindowLoaded(event as object)
         scheduleLoad()
     end if
 end sub
+
+function guideWindowLifetime() as integer
+    if guideUsesXmltv(m.providerType, m.guideUrl) then return guideXmltvLifetime()
+    return 300
+end function
 
 function requestedWindows() as object
     now = uiNow()

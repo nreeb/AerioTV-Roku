@@ -68,3 +68,10 @@ function xmltvDownloadToFile(url as string, path as string, sendSourceReferer = 
     if not result.ok then fs.delete(path)
     return result
 end function
+
+' Reads the windows wanted from a finished download, then removes the file.
+function xmltvReadDownloadedWindows(path as string, start as integer, allowedKeys as object, neighbors as dynamic) as object
+    result = xmltvReadWindowFile(path, start, start + 10800, allowedKeys, invalid, 75497472, 8192, neighbors)
+    CreateObject("roFileSystem").delete(path)
+    return result
+end function

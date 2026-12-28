@@ -306,6 +306,39 @@ function guideCellAt(cells as object, anchor as integer) as dynamic
     return invalid
 end function
 
+' These sources only offer the whole guide as one file, up to 72 MB.
+function guideUsesXmltv(provider as dynamic, guideUrl as dynamic) as boolean
+    name = textValue(provider)
+    return name = "m3u" or name = "xtream" or (name = "dispatcharr" and textValue(guideUrl) <> "")
+end function
+
+' The windows to read in the same pass as this one: the others now wanted, then
+' further the way the viewer is going, four windows (12 hours) in all.
+function guideXmltvNeighbors(start as integer, wanted as object, direction as integer, lowest as integer, highest as integer) as object
+    result = []
+    first = start
+    last = start
+    for each window in wanted
+        if window <> start and result.count() < 3
+            result.push(window)
+            if window < first then first = window
+            if window > last then last = window
+        end if
+    end for
+    while result.count() < 3
+        if direction < 0
+            first -= 10800
+            if first < lowest then exit while
+            result.push(first)
+        else
+            last += 10800
+            if last > highest then exit while
+            result.push(last)
+        end if
+    end while
+    return result
+end function
+
 function guideNewCache() as object
     return {entries: {}, order: [], limit: 3}
 end function
