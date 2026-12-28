@@ -117,8 +117,8 @@ end function
 sub onWindowCached(event as object)
     if not isCurrentTaskEvent(event, m.task) then return
     cached = event.getData()
-    guideCachePut(m.cache, cached.windowStart, cached.index, cached.fetched)
-    m.message = "Showing cached guide while refreshing..."
+    guideCachePut(m.cache, cached.windowStart, cached.index, cached.fetched, guideWindowLifetime())
+    if textValue(cached.source) = "cache" then m.message = "Showing cached guide while refreshing..."
     if m.top.active then drawGuide()
     publishPlaybackInfo()
 end sub

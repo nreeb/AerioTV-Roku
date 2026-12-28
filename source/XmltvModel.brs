@@ -20,7 +20,7 @@ function xmltvEpoch(value as string) as dynamic
 end function
 
 function xmltvWindowState(windowStart as integer, windowEnd as integer, allowedKeys as object, parser = invalid as dynamic) as object
-    return {windowStart: windowStart, windowEnd: windowEnd, allowedKeys: allowedKeys, index: guideDictionary(), times: guideDictionary(), tail: "", count: 0, error: "", parser: parser}
+    return {windowStart: windowStart, windowEnd: windowEnd, mainStart: windowStart, mainEnd: windowEnd, allowedKeys: allowedKeys, index: guideDictionary(), times: guideDictionary(), tail: "", count: 0, error: "", parser: parser}
 end function
 
 function xmltvUtf8PrefixLength(bytes as object) as integer
@@ -59,7 +59,7 @@ function xmltvFileEncoding(path as string, size as integer) as string
     return "invalid"
 end function
 
-function xmltvReadWindowFile(path as string, windowStart as integer, windowEnd as integer, allowedKeys as object, parser = invalid as dynamic, maxBytes = 75497472 as integer, chunkSize = 8192 as integer) as object
+function xmltvReadWindowFile(path as string, windowStart as integer, windowEnd as integer, allowedKeys as object, parser = invalid as dynamic, maxBytes = 75497472 as integer, chunkSize = 8192 as integer, neighbors = invalid as dynamic) as object
     fs = CreateObject("roFileSystem")
     stat = fs.stat(path)
     if type(stat) <> "roAssociativeArray" then return {ok: false, message: "XMLTV file unavailable."}
@@ -70,6 +70,7 @@ function xmltvReadWindowFile(path as string, windowStart as integer, windowEnd a
     if encoding <> "xml" then return {ok: false, message: "The guide is not an XMLTV document."}
     if chunkSize < 8 or chunkSize > 16384 then return {ok: false, message: "Invalid XMLTV read size."}
     state = xmltvWindowState(windowStart, windowEnd, allowedKeys, parser)
+    xmltvAddNeighbors(state, neighbors)
     clock = CreateObject("roTimespan")
     clock.mark()
     offset = 0
@@ -78,10 +79,12 @@ function xmltvReadWindowFile(path as string, windowStart as integer, windowEnd a
         if m.top <> invalid
             if m.top.cancelRequested = true then return {ok: false, message: "XMLTV load cancelled."}
         end if
+        if clock.totalMilliseconds() > 25000 then xmltvDropNeighbors(state)
         if clock.totalMilliseconds() > 45000 then return {ok: false, message: "XMLTV window parsing timed out."}
         if monitor <> invalid and offset mod 1048576 < chunkSize
             percent = monitor.getMemoryLimitPercent()
             if percent <> invalid
+                if percent >= 60 then xmltvDropNeighbors(state)
                 if percent >= 75 then return {ok: false, message: "Device memory pressure stopped XMLTV parsing."}
             end if
         end if
@@ -102,7 +105,44 @@ function xmltvReadWindowFile(path as string, windowStart as integer, windowEnd a
     for each key in state.index
         state.index[key].sortBy("startsAt")
     end for
-    return {ok: true, index: state.index, count: state.count}
+    complete = state.windowStart <> state.mainStart or state.windowEnd <> state.mainEnd
+    return {ok: true, index: state.index, count: state.count, neighbors: complete}
+end function
+
+' One pass over the file can serve the windows beside the wanted one, so that
+' they do not each need their own download of the whole feed.
+sub xmltvAddNeighbors(state as object, neighbors as dynamic)
+    if type(neighbors) <> "roArray" then return
+    for each start in neighbors
+        if start < state.windowStart then state.windowStart = start
+        if start + 10800 > state.windowEnd then state.windowEnd = start + 10800
+    end for
+end sub
+
+' The wanted window keeps the limits it always had: under pressure the
+' neighbors go first, and are loaded on their own when somebody gets there.
+sub xmltvDropNeighbors(state as object)
+    if state.windowStart = state.mainStart and state.windowEnd = state.mainEnd then return
+    state.windowStart = state.mainStart
+    state.windowEnd = state.mainEnd
+    state.index = xmltvIndexSlice(state.index, state.mainStart, state.mainEnd)
+    state.count = 0
+    for each key in state.index
+        state.count += state.index[key].count()
+    end for
+end sub
+
+function xmltvIndexSlice(index as object, windowStart as integer, windowEnd as integer) as object
+    result = guideDictionary()
+    for each key in index
+        for each program in index[key]
+            if program.endsAt > windowStart and program.startsAt < windowEnd
+                if not result.doesExist(key) then result[key] = []
+                result[key].push(program)
+            end if
+        end for
+    end for
+    return result
 end function
 
 sub xmltvConsumeChunk(state as object, chunk as string)
@@ -134,6 +174,7 @@ sub xmltvConsumeChunk(state as object, chunk as string)
             if not state.index.doesExist(program.key) then state.index[program.key] = []
             state.index[program.key].push(program)
             state.count++
+            if state.count > 24000 then xmltvDropNeighbors(state)
             if state.count > 24000
                 state.error = "XMLTV window exceeds 24,000-program limit."
                 return

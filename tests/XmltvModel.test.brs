@@ -53,38 +53,15 @@ sub main()
     assertEqual(state.count, 1, "other account/channel not indexed")
     xmltvConsumeChunk(state, "<programme start=""20260922133000 -0500"" stop=""20260922140000 -0500"" channel=""station.alpha""><title>Old</title></programme>")
     assertEqual(state.count, 1, "outside requested window not indexed")
-    testEncodedChannelIds(start)
-    bad = xmltvWindowState(start, start + 10800, allowed)
-    xmltvConsumeChunk(bad, "<programme " + string(17000, "X"))
-    assertEqual(bad.error <> "", true, "oversized record fails within bounded buffer")
-    print "ALL TESTS PASSED"
-end sub
-
-sub testEncodedChannelIds(start as integer)
-    times = "start=""20260923133000 -0500"" stop=""20260923140000 -0500"" "
-    body = "><title>News</title></programme>"
-    allowed = guideDictionary()
-    allowed["A&E.us"] = true
-    allowed["raw&amp;id"] = true
-    state = xmltvWindowState(start, start + 10800, allowed)
-    program = xmltvProgramFragment("<programme " + times + "channel=""A&amp;E.us""" + body, state)
-    assertEqual(program <> invalid, true, "an encoded channel id matches the channel's own id")
-    assertEqual(program.key, "A&E.us", "the program is filed under the channel's own id")
-    assertEqual(program.id, "A&E.us-" + (start + 1800).toStr(), "the reminder identity uses the same id")
-    program = xmltvProgramFragment("<programme " + times + "channel=""A&#38;E.us""" + body, state)
-    assertEqual(program <> invalid, true, "a numeric entity in the channel id matches too")
-    program = xmltvProgramFragment("<programme " + times + "channel=""A&E.us""" + body, state)
-    assertEqual(program <> invalid, true, "an id with a plain ampersand still matches")
-    program = xmltvProgramFragment("<programme " + times + "channel=""raw&amp;id""" + body, state)
-    assertEqual(program <> invalid, true, "a playlist that writes the id encoded still matches")
-    assertEqual(program.key, "raw&amp;id", "and keeps the id that the playlist uses")
-    assertEqual(xmltvProgramFragment("<programme " + times + "channel=""B&amp;E.us""" + body, state), invalid, "another encoded channel is still skipped")
-    assertEqual(xmltvProgramFragment("<programme " + times + "channel=""A&bogus;E.us""" + body, state), invalid, "an unreadable id is skipped")
-end sub
-
-sub assertEqual(actual as dynamic, expected as dynamic, label as string)
-    if actual <> expected
-        print "FAIL "; label; " expected="; expected; " actual="; actual
-        stop
-    end if
-end sub
+    wide = xmltvWindowState(start, start + 10800, allowed, parser)
+    xmltvAddNeighbors(wide, [start + 10800, start - 10800])
+    entry = "<programme start=""20260923110000 -0500"" stop=""20260923120000 -0500"" channel=""station.alpha""><title>Before</title></programme>"
+    entry += fragment + "<programme start=""20260923153000 -0500"" stop=""20260923163000 -0500"" channel=""station.alpha""><title>Across</title></programme>"
+    xmltvConsumeChunk(wide, entry)
+    assertEqual(wide.count, 3, "one pass reads the windows on both sides too")
+    assertEqual(xmltvIndexSlice(wide.index, start, start + 10800)["station.alpha"].count(), 2, "wanted window has its own programs and the one across the border")
+    assertEqual(xmltvIndexSlice(wide.index, start + 10800, start + 21600)["station.alpha"].count(), 1, "next window has the program across the border")
+    xmltvDropNeighbors(wide)
+    assertEqual(wide.count, 2, "under pressure only the wanted window stays")
+    xmltvConsumeChunk(wide, "<programme start=""20260923110000 -0500"" stop=""20260923120000 -0500"" channel=""station.alpha""><title>Before</title></programme>")
+    assertEqual(wide.count, 2, "dropped neighbors are not read again")

@@ -3,8 +3,16 @@
 function metadataCachePolicy(kind as string) as dynamic
     if kind = "channels" or kind = "mapping" then return {ttl: 300, stale: 0, maxBytes: 1048576}
     if kind = "guide" then return {ttl: 300, stale: 600, maxBytes: 3145728}
+    if kind = "xmltv" then return {ttl: guideXmltvLifetime(), stale: 600, maxBytes: 3145728}
     if kind = "vod" then return {ttl: 300, stale: 600, maxBytes: 1048576}
     return invalid
+end function
+
+' Seconds a window from a whole guide file is used before it is downloaded
+' again. The five minutes of the server's own guide would mean the whole file
+' twelve times an hour for every window on screen. "Refresh guide" does not wait.
+function guideXmltvLifetime() as integer
+    return 3600
 end function
 
 function metadataCacheEnvelope(scope as string, kind as string, key as string, generation as string, now as integer, payload as dynamic) as dynamic

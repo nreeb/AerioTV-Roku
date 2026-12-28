@@ -22,8 +22,8 @@ sub loadXmltvWindow()
         publishXmltvResult({ok: false, windowStart: start, message: download.message})
         return
     end if
-    result = xmltvReadWindowFile(path, start, start + 10800, m.top.allowedKeys)
-    CreateObject("roFileSystem").delete(path)
+    neighbors = m.top.neighborWindows
+    result = xmltvReadDownloadedWindows(path, start, m.top.allowedKeys, neighbors)
     if m.top.cancelRequested = true
         publishXmltvResult({ok: false, windowStart: start, message: "XMLTV load cancelled."})
         return
@@ -33,8 +33,19 @@ sub loadXmltvWindow()
         return
     end if
     now = CreateObject("roDateTime").asSeconds()
-    metadataCacheWrite(m.top.scope, "guide", start.toStr(), m.top.generation, now, metadataCacheGuidePayload(result.index))
-    publishXmltvResult({ok: true, windowStart: start, index: result.index, fetched: now, source: "xmltv"})
+    index = result.index
+    if result.neighbors = true
+        index = xmltvIndexSlice(result.index, start, start + 10800)
+        ' Show the wanted window first. The result follows once the others are
+        ' stored, because the guide asks for the next window as soon as it has it.
+        m.top.cached = {ok: true, windowStart: start, index: index, fetched: now, source: "xmltv"}
+        for each other in neighbors
+            slice = xmltvIndexSlice(result.index, other, other + 10800)
+            metadataCacheWrite(m.top.scope, "xmltv", other.toStr(), m.top.generation, now, metadataCacheGuidePayload(slice))
+        end for
+    end if
+    metadataCacheWrite(m.top.scope, "xmltv", start.toStr(), m.top.generation, now, metadataCacheGuidePayload(index))
+    publishXmltvResult({ok: true, windowStart: start, index: index, fetched: now, source: "xmltv"})
 end sub
 
 sub publishXmltvResult(result as object)
