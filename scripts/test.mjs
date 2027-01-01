@@ -44,7 +44,7 @@ const mediaSuites = {
   MediaHubLetterJellyfin: mediaHub,
   MediaHubLetterRules: mediaHub,
   MediaHubSeason: ['components/MediaServerHubPlay.brs', 'components/MediaHubTitle.brs'],
-  MediaHubServerTitle: ['components/MediaServerHubPlay.brs', { file: 'components/MediaHubTitle.brs', without: ['play'] }],
+  MediaHubServerTitle: ['source/SceneUi.brs', 'source/TimeZoneRules.brs', 'components/MediaServerHubPlay.brs', { file: 'components/MediaHubTitle.brs', without: ['play'] }],
 };
 
 // What loading live TV costs and how it grows (docs/Performance.md). The three loaders run together
