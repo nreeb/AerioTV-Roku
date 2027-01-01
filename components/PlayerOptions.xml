@@ -11,5 +11,6 @@
     <field id="consumeSelectRelease" type="boolean" value="false" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="PlayerOptions.brs" />
 </component>

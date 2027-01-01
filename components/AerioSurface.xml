@@ -11,6 +11,7 @@
     <field id="pressed" type="boolean" value="false" onChange="animateSurface" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="AerioSurface.brs" />
   <children>
     <Group id="shape" />
