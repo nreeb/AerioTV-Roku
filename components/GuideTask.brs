@@ -10,7 +10,10 @@ sub loadWindow()
     allowedKeys = m.top.allowedKeys
     now = CreateObject("roDateTime").asSeconds()
     cached = {state: "miss"}
-    if not m.top.bypassCache then cached = metadataCacheRead(m.top.scope, "guide", windowStart.toStr(), m.top.generation, now, requestGateAccessAllowed(m.base, m.key))
+    xmltv = guideUsesXmltv(m.top.providerType, m.top.guideUrl)
+    kind = "guide"
+    if xmltv then kind = "xmltv"
+    if not m.top.bypassCache then cached = metadataCacheRead(m.top.scope, kind, windowStart.toStr(), m.top.generation, now, requestGateAccessAllowed(m.base, m.key))
     if m.top.cancelRequested
         m.key = ""
         m.top.apiKey = ""
@@ -28,7 +31,7 @@ sub loadWindow()
         end if
         m.top.cached = restored
     end if
-    if m.top.providerType = "m3u" or m.top.providerType = "xtream" or (m.top.providerType = "dispatcharr" and m.top.guideUrl <> "")
+    if xmltv
         loadXmltvWindow()
         return
     end if
