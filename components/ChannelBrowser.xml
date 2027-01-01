@@ -26,6 +26,7 @@
   <script type="text/brightscript" uri="pkg:/source/GuideLogoSize.brs" />
   <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="ChannelBrowser.brs" />
   <script type="text/brightscript" uri="pkg:/source/RequestGateModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/RequestGateClient.brs" />

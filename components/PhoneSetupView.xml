@@ -11,6 +11,7 @@
     <field id="sessionInfo" type="assocarray" alwaysNotify="true" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="PhoneSetupView.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x0A1628FF" />

@@ -13,6 +13,7 @@
     <field id="defaultRequested" type="string" alwaysNotify="true" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="GroupNavigator.brs" />
   <children>
     <Timer id="previewDelay" duration="0.18" repeat="false" />

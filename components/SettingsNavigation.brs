@@ -184,6 +184,10 @@ sub onSettingsHubSelection(event as object)
         end if
         applyDevicePreferences()
         if item.key = "clockFormat" then applyClockFormat()
+        if item.key = "timeZone"
+            applyTimeZone()
+            m.guide.callFunc("refreshPresentation")
+        end if
         if item.key = "videoScale" and m.playingChannel <> invalid then applyVideoLayout()
     else if item.scope = "guide"
         before = copyJson(m.accountPreferences.guide)

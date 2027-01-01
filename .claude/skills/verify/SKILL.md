@@ -31,6 +31,7 @@ in the background. A run cut off by a tool timeout is "not run", neither a pass 
 | Source switching, radio, remote keys in the player | StreamSourceTask, RadioPresentation, VideoInput, PlayerRemoteInput, PlayerOkHold |
 | Guide drawing, keys, settings | GuideModel, GuideInput, GuideRemoteInput, GuideMenu, GuideSettingsModel, GuideEmptyState |
 | Guide loading, mapping, XMLTV | GuideTaskCache, GuideMappingFallback, MappingTask, MappingDetailModel, XmltvModel, MetadataCacheModel |
+| Times and dates on screen, `TimeZoneRules.brs` | TimeZoneRules, SceneUi |
 | Logos, now and next, history | LogoCache, NowNextModel, GuideHistory, RecentHistory, LineupHistoryReconciliation |
 | Dispatcharr Sync | Every suite whose name starts with DispatcharrSync, UserProfileStore, UserProfileManagementPolicy |
 | Requests and keys | HttpTransport, HttpPolicy, RequestGateModel, RequestGateTask, RequestGateRenderer, ConnectionAuthTask |

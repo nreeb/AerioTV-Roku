@@ -88,6 +88,7 @@ function settingsSearchIndex() as object
 
     ' General.
     i.push({title: "Clock format", page: "general", key: "clockFormat", keywords: "12-hour 24-hour time"})
+    i.push({title: "Time Zone", page: "general", key: "timeZone", keywords: "timezone clock utc city hour off daylight saving"})
     i.push({title: "Startup behavior", page: "general", key: "startupBehavior", keywords: "launch autoplay resume"})
     i.push({title: "Network request timeout", page: "general", key: "networkTimeoutSeconds", keywords: "wi-fi slow connection"})
     i.push({title: "Active session refresh", page: "general", key: "refreshSeconds", keywords: "permissions interval"})

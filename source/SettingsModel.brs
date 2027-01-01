@@ -149,6 +149,7 @@ function settingsHubAllEntries(page as string, model as object) as object
     ]
     if page = "general"
         entries = [{title: "Clock format", scope: "device", key: "clockFormat", values: ["system", "12", "24"]}]
+        entries.push({title: "Time Zone", scope: "device", key: "timeZone", values: timeZoneChoices()})
         entries.push({title: "Startup behavior", scope: "account", key: "startupBehavior", values: ["guide", "mini"]})
         entries.push({title: "Network request timeout", scope: "device", key: "networkTimeoutSeconds", values: [10, 20, 30]})
         entries.push({title: "Active session refresh", scope: "device", key: "refreshSeconds", values: [120, 300, 600]})
@@ -280,6 +281,7 @@ function settingsValueText(value as dynamic, key = "" as string) as string
         if value = 25 then return "2.5%"
         return (value \ 10).toStr() + "%"
     end if
+    if key = "timeZone" then return timeZoneTitle(value)
     if key = "liveStartupRetries"
         if value = 0 then return "No automatic retries"
         if value = 1 then return "1 retry"

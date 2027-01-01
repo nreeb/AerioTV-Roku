@@ -12,6 +12,7 @@
     <field id="radioPresentation" type="boolean" onChange="renderInfo" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="pkg:/source/NowNextModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/GuideModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/DispatcharrModel.brs" />

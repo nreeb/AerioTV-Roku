@@ -16,11 +16,11 @@ sub main()
     if root.count() <> 7 or root[0].page <> "connection" or root[1].page <> "live" or root[2].page <> "player" or root[6].page <> "about" then stop
     if root[3].page <> "appearance" or root[5].page <> "remote" then stop
     general = settingsHubEntries("general", model)
-    if general.count() <> 5 then stop
+    if general.count() <> 6 then stop
     model.movies = "allowed"
     root = settingsHubEntries("", model)
     if root.count() <> 8 or root[3].page <> "movies" then stop
-    if settingsHubEntries("general", model).count() <> 5 then stop
+    if settingsHubEntries("general", model).count() <> 6 then stop
     movies = settingsHubEntries("movies", model)
     if movies.count() <> 3 then stop
     scale = movies[2]
@@ -51,7 +51,7 @@ sub main()
     root = settingsHubEntries("", model)
     if root.count() <> 9 or root[4].page <> "dvr" then stop
     if settingsHubEntries("dvr", model).count() <> 2 then stop
-    if settingsHubEntries("general", model).count() <> 5 then stop
+    if settingsHubEntries("general", model).count() <> 6 then stop
     player = settingsHubEntries("player", model)
     skipKeys = ["archiveSkipBackSeconds", "archiveSkipForwardSeconds", "recordingSkipBackSeconds", "recordingSkipForwardSeconds"]
     for i = 0 to 3
@@ -195,6 +195,12 @@ sub main()
     if persistRemoteMap(custom) then stop
     if m.preferenceStore.device.themePreset <> "sunset" or m.devicePreferences.themePreset <> "forest" then stop
     checkPermissionsPage()
+    zoned = {device: normalizeDevicePreferences({timezone: "America/Winnipeg"}), guide: {}}
+    if not (settingsHubValue(zoned, "device", "timeZone") = "America/Winnipeg") then stop ' a stored time zone is kept
+    if not (normalizeDevicePreferences({}).timeZone = "system") then stop ' Automatic is the default time zone
+    if not (settingsHubChangeAllowed(zoned, "device", "timeZone", "America/Winnipeg") and settingsHubChangeAllowed(zoned, "device", "timeZone", "UTC-5")) then stop ' listed time zones can be picked
+    if settingsHubChangeAllowed(zoned, "device", "timeZone", "Nowhere") then stop ' an unknown time zone cannot be picked
+    if not (settingsValueText("America/Winnipeg", "timeZone") = "Winnipeg") then stop ' a time zone reads as its city
     print "ALL TESTS PASSED"
 end sub
 

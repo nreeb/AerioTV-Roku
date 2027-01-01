@@ -131,9 +131,7 @@ sub drawTitleButtons()
 end sub
 
 function today() as string
-    now = CreateObject("roDateTime")
-    now.toLocalTime()
-    return now.toISOString()
+    return uiLocalDateTime(uiNow()).toISOString()
 end function
 
 function resumeTarget() as dynamic

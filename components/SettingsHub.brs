@@ -111,9 +111,13 @@ sub renderSettings()
         m.heading.text = m.choice.title
         if m.choice.key = "vodTmdbEnabled" then m.note.text = "Uses the key saved in Guide options > Guide settings > Optional TMDB artwork fallback. Optional: playback does not depend on TMDB."
         if m.choice.key = "vodDisplayScale" then m.note.text = "Changes library text size on this Roku without a restart. 100% keeps the usual size."
+        if m.choice.key = "timeZone" then m.note.text = "If program times are off, pick the city or UTC offset that shows the right time now. Applies to this Roku only."
         current = settingsHubValue(model, m.choice.scope, m.choice.key)
         for each value in m.choice.values
             title = settingsValueText(value, m.choice.key)
+            if m.choice.key = "timeZone"
+                if value = "system" then title += "  |  Your Roku's time zone" else title += "  |  " + uiZoneTime(uiNow(), timeZoneRule(value, ""))
+            end if
             if value = current then title = "[Selected] " + title
             m.items.push({title: title, value: value})
         end for
@@ -255,9 +259,20 @@ sub selectSetting(index as integer)
         m.stack.push({page: m.page, index: index})
         if item.page <> invalid then m.page = item.page else m.choice = item
         renderSettings()
-        m.list.jumpToItem = 0
+        m.list.jumpToItem = settingsChoiceStart()
     end if
 end sub
+
+' The zone list is long, so it opens on the current choice; other lists open at the top.
+function settingsChoiceStart() as integer
+    if m.choice = invalid then return 0
+    if m.choice.key <> "timeZone" then return 0
+    current = settingsHubValue(m.top.model, m.choice.scope, m.choice.key)
+    for index = 0 to m.items.count() - 1
+        if m.items[index].value = current then return index
+    end for
+    return 0
+end function
 
 sub openProfilesPage(focusId = "" as string)
     if not m.top.active or settingsHubRestricted(m.top.model) then return

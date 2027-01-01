@@ -87,7 +87,7 @@ function normalizeDevicePreferences(raw as dynamic) as object
     if type(raw) = "roAssociativeArray" then result = copyPreferenceValue(raw)
     ' Earlier Settings writes lowercased camel-case keys on ParseJson's
     ' case-sensitive map. Migrate the displayed choice to the canonical field.
-    for each field in ["archiveSkipSeconds", "archiveSkipBackSeconds", "archiveSkipForwardSeconds", "recordingSkipBackSeconds", "recordingSkipForwardSeconds", "audioMode", "liveTransport", "liveStartupRetries", "radioDefault", "videoScale", "themePreset", "appearanceMode", "trueBlack", "panelStyle", "textSize", "subtextSize", "contrastMode", "infoLogo", "infoChannel", "infoTitle", "infoTime", "infoDescription", "infoNext", "infoHints", "infoOnTune", "guideTuneInMini", "autoRecoverFrozen", "networkTimeoutSeconds", "refreshSeconds", "clockFormat", "audioGuide"]
+    for each field in ["archiveSkipSeconds", "archiveSkipBackSeconds", "archiveSkipForwardSeconds", "recordingSkipBackSeconds", "recordingSkipForwardSeconds", "audioMode", "liveTransport", "liveStartupRetries", "radioDefault", "videoScale", "themePreset", "appearanceMode", "trueBlack", "panelStyle", "textSize", "subtextSize", "contrastMode", "infoLogo", "infoChannel", "infoTitle", "infoTime", "infoDescription", "infoNext", "infoHints", "infoOnTune", "guideTuneInMini", "autoRecoverFrozen", "networkTimeoutSeconds", "refreshSeconds", "clockFormat", "timeZone", "audioGuide"]
         alias = lcase(field)
         exactAlias = CreateObject("roRegex", "^" + alias + "$", "")
         for each key in result.keys()
@@ -131,6 +131,9 @@ function normalizeDevicePreferences(raw as dynamic) as object
     if result.liveStartupRetries <> 0 and result.liveStartupRetries <> 1 and result.liveStartupRetries <> 2 and result.liveStartupRetries <> 3 then result.liveStartupRetries = 1
     if type(result.radioDefault) <> "Boolean" and type(result.radioDefault) <> "roBoolean" then result.radioDefault = false
     if result.clockFormat <> "12" and result.clockFormat <> "24" then result.clockFormat = "system"
+    ' timeZoneRule() treats a name it does not know as the Roku's own zone.
+    result.timeZone = textValue(result.timeZone)
+    if result.timeZone = "" then result.timeZone = "system"
     hasRemoteMap = type(result.remoteMap) = "roAssociativeArray"
     result.remoteMap = normalizeRemoteMap(result.remoteMap)
     ' Migrate the two 0.3.30 Replay preferences once into the sparse map.

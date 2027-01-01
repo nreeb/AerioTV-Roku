@@ -10,6 +10,7 @@
   <script type="text/brightscript" uri="pkg:/source/UserProfileAvatar.brs" />
   <script type="text/brightscript" uri="pkg:/source/UserProfilePickerInput.brs" />
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="UserProfilePicker.brs" />
   <children>
     <Rectangle id="background" width="1920" height="1080" color="0x0B1220FF" />

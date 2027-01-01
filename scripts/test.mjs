@@ -44,7 +44,7 @@ const mediaSuites = {
   MediaHubLetterJellyfin: mediaHub,
   MediaHubLetterRules: mediaHub,
   MediaHubSeason: ['components/MediaServerHubPlay.brs', 'components/MediaHubTitle.brs'],
-  MediaHubServerTitle: ['components/MediaServerHubPlay.brs', { file: 'components/MediaHubTitle.brs', without: ['play'] }],
+  MediaHubServerTitle: ['source/SceneUi.brs', 'source/TimeZoneRules.brs', 'components/MediaServerHubPlay.brs', { file: 'components/MediaHubTitle.brs', without: ['play'] }],
 };
 
 // What loading live TV costs and how it grows (docs/Performance.md). The three loaders run together
@@ -94,7 +94,7 @@ function performanceArgs(suite) {
   return ['node_modules/brs/bin/cli.js', '--root', 'tests/unit-root', ...performanceModel, ...performanceSuites[suite].map((entry) => (typeof entry === 'string' ? entry : withoutParts(entry))), `tests/${suite}.test.brs`];
 }
 
-const suites = ['DispatcharrModel', 'GuideModel', 'XmltvModel', 'M3uModel', 'XtreamModel', 'XtreamVodModel', 'XtreamArchiveModel', 'XtreamTask', 'XtreamVodTask', 'SceneUi', 'AerioSurface', 'RemoteHints', 'TaskSupport', 'PlaybackModel', 'NowNextModel', 'PreferenceModel', 'ConnectionStore', 'ConnectionNavigation', 'ConnectionAuthTask', 'CapabilityModel', 'ProgramSearchModel', 'GuideUnifiedSearch', 'PlayerLifecycle', 'VideoGeometry', 'StreamSourceTask', 'GuideSettingsModel', 'ReminderModel', 'GuideMenu', 'LogoCache', 'VideoInput', 'GuideInput', 'GroupInput', 'PlayerOkHold', 'PlayerRemoteInput', 'GuideRemoteInput', 'StartupRecovery', 'AacStartup', 'CapabilityTask', 'PlayerOptionsInput', 'MetadataCacheModel', 'HttpPolicy', 'DvrRecordingModel', 'DvrPresentationModel', 'DvrNavigation', 'DvrView', 'GuideTaskCache', 'GuideMappingFallback', 'MappingTask', 'MappingDetailModel', 'LiveRecovery', 'PlaybackFailure', 'MediaSessionModel', 'VodModel', 'VodState', 'VodSeriesTarget', 'VodSeriesTask', 'CatchupModel', 'DiagnosticModel', 'OnDemandPlayer', 'RecordingSeekModel', 'ArchiveController', 'VodSeriesLoader', 'NavigationModel', 'DescriptionModel', 'VodDescriptionInput', 'SettingsModel', 'PlayerInfoClock', 'TmdbModel', 'TmdbTask', 'VodShelfTask', 'RemoteMapModel', 'SettingsRail', 'SettingsHubInput'];
+const suites = ['DispatcharrModel', 'GuideModel', 'XmltvModel', 'M3uModel', 'XtreamModel', 'XtreamVodModel', 'XtreamArchiveModel', 'XtreamTask', 'XtreamVodTask', 'SceneUi', 'TimeZoneRules', 'AerioSurface', 'RemoteHints', 'TaskSupport', 'PlaybackModel', 'NowNextModel', 'PreferenceModel', 'ConnectionStore', 'ConnectionNavigation', 'ConnectionAuthTask', 'CapabilityModel', 'ProgramSearchModel', 'GuideUnifiedSearch', 'PlayerLifecycle', 'VideoGeometry', 'StreamSourceTask', 'GuideSettingsModel', 'ReminderModel', 'GuideMenu', 'LogoCache', 'VideoInput', 'GuideInput', 'GroupInput', 'PlayerOkHold', 'PlayerRemoteInput', 'GuideRemoteInput', 'StartupRecovery', 'AacStartup', 'CapabilityTask', 'PlayerOptionsInput', 'MetadataCacheModel', 'HttpPolicy', 'DvrRecordingModel', 'DvrPresentationModel', 'DvrNavigation', 'DvrView', 'GuideTaskCache', 'GuideMappingFallback', 'MappingTask', 'MappingDetailModel', 'LiveRecovery', 'PlaybackFailure', 'MediaSessionModel', 'VodModel', 'VodState', 'VodSeriesTarget', 'VodSeriesTask', 'CatchupModel', 'DiagnosticModel', 'OnDemandPlayer', 'RecordingSeekModel', 'ArchiveController', 'VodSeriesLoader', 'NavigationModel', 'DescriptionModel', 'VodDescriptionInput', 'SettingsModel', 'PlayerInfoClock', 'TmdbModel', 'TmdbTask', 'VodShelfTask', 'RemoteMapModel', 'SettingsRail', 'SettingsHubInput'];
 suites.unshift('LaunchModel');
 suites.unshift('MediaServerModel');
 suites.unshift('VodDeepLinkNavigation');
@@ -223,7 +223,7 @@ for (const name of requested.length ? requested : suites) {
   const suite = name === 'ColdLivePlayback' ? 'PlayerLifecycle' : name;
   const args = mediaSuites[suite] ? mediaArgs(suite) : performanceSuites[suite] ? performanceArgs(suite) : [
     'node_modules/brs/bin/cli.js', '--root', 'tests/unit-root',
-    'source/DispatcharrModel.brs', 'source/GuideModel.brs', 'source/GuideRecordingMarks.brs', ...(suite === 'MemoryCleanup' ? [] : ['source/SceneUi.brs']), 'source/TaskSupport.brs',
+    'source/DispatcharrModel.brs', 'source/GuideModel.brs', 'source/GuideRecordingMarks.brs', ...(suite === 'MemoryCleanup' ? [] : ['source/SceneUi.brs', 'source/TimeZoneRules.brs']), 'source/TaskSupport.brs',
     'components/VodDeepLinkNavigation.brs', 'components/ColdPlayback.brs',
     ...(suite === 'ProgramDetailRecovery' ? ['components/ProgramDetailTask.brs'] : []),
     ...(['LaunchModel', 'VodSeriesTask', 'PlayerLifecycle', 'VodDeepLinkNavigation'].includes(suite) ? ['source/LaunchModel.brs'] : []),
