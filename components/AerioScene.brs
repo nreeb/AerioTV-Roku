@@ -232,8 +232,9 @@ sub init()
     applyDispatcharrSyncChoices()
     m.preferenceStore = loadPreferenceStore(m.registry, true)
     m.devicePreferences = m.preferenceStore.device
-    m.global.addFields({clockFormat: "24", clockPreference: m.devicePreferences.clockFormat})
+    m.global.addFields({clockFormat: "24", clockPreference: m.devicePreferences.clockFormat, timeZoneRule: ""})
     applyClockFormat()
+    applyTimeZone()
     applyDevicePreferences()
     m.accountPreferences = normalizeAccountPreferences(invalid)
     m.recordedChannel = ""
@@ -3194,6 +3195,10 @@ sub applyClockFormat()
     end if
     m.global.clockFormat = mode
     m.global.clockPreference = m.devicePreferences.clockFormat
+end sub
+
+sub applyTimeZone()
+    m.global.timeZoneRule = timeZoneRule(m.devicePreferences.timeZone, CreateObject("roDeviceInfo").getTimeZone())
 end sub
 
 sub applyDevicePreferences()

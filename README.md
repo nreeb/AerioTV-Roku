@@ -580,6 +580,9 @@ records the outstanding work.
   prevents an indefinitely stuck key.
 - **Browser logos:** eight poster nodes and their HTTP agent are reused across
   openings within the same connection. Failed images can retry on reopen.
+- **Time Zone:** times and dates follow the Roku, a city or a UTC offset. The app
+  has its own rules for cities, so Winnipeg, Edmonton and Vancouver are right on a
+  Roku that does not know their clocks no longer change. Kept on this Roku only.
 - **Clock format:** System/12-hour/24-hour preferences apply to guide, player,
   details and search. Explicit UTC references remain 24-hour.
 - **Channel search:** searches the full authorized lineup; Clear restores the

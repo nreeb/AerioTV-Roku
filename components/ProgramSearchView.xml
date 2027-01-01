@@ -9,5 +9,6 @@
   <script type="text/brightscript" uri="pkg:/source/GuideModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/ProgramSearchModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="ProgramSearchView.brs" />
 </component>

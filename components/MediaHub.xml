@@ -14,6 +14,7 @@
   <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/DispatcharrModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerEmby.brs" />

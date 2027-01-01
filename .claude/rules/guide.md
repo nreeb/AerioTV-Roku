@@ -11,6 +11,8 @@ paths:
 - Programs match by `uuid` first, then `epgKey`. `GuideTask` drops rows that are not in `allowedKeys`, so a
   wrong key loses programs at load time; drawing again cannot bring them back.
 - Guide times are whole seconds in an Integer. `Val` and any Float round today's times by up to 64 seconds.
+- Show a time or date with `uiTime` or `uiLocalDate`, or through `uiLocalDateTime`: they use the zone picked in
+  Settings > General > Time Zone. The Roku's own local time call knows only its own zone.
 - Memory is bounded on purpose: 3 windows, 11 row nodes, 24,000 programs a window. Preloading the whole guide
   was measured and turned down (`docs/FULL-GUIDE-CACHE-FEASIBILITY-0.3.100.md`).
 - XMLTV is read from a file in small slices. Do not load the text whole or build one XML tree of it.

@@ -509,19 +509,66 @@ function uiPad(value as integer) as string
     return value.toStr()
 end function
 
-function uiLocalDate(epoch as integer) as string
+' The moment as local time in the zone picked in Settings > General > Time Zone,
+' or in the Roku's own. Show every time and date through this, never with
+' toLocalTime() in a screen.
+function uiLocalDateTime(epoch as integer) as object
     date = CreateObject("roDateTime")
-    date.fromSeconds(epoch)
-    date.toLocalTime()
+    rule = ""
+    if m.global <> invalid
+        if m.global.timeZoneRule <> invalid then rule = m.global.timeZoneRule
+    end if
+    if rule = ""
+        date.fromSeconds(epoch)
+        date.toLocalTime()
+        return date
+    end if
+    ' A guide page asks for the same half hours over and over, and no clock
+    ' changes inside one.
+    if m.uiZoneRule <> rule or m.uiZoneOffsets.count() > 400
+        m.uiZoneRule = rule
+        m.uiZoneOffsets = {}
+    end if
+    halfHour = (epoch \ 1800).toStr()
+    offset = m.uiZoneOffsets[halfHour]
+    if offset = invalid
+        offset = timeZoneOffset(rule, epoch)
+        m.uiZoneOffsets[halfHour] = offset
+    end if
+    date.fromSeconds(epoch + offset * 60)
+    return date
+end function
+
+function uiLocalDate(epoch as integer) as string
+    date = uiLocalDateTime(epoch)
     return date.getYear().toStr() + "-" + uiPad(date.getMonth()) + "-" + uiPad(date.getDayOfMonth())
 end function
 
 function uiTime(epoch as integer, localTime = true as boolean) as string
-    date = CreateObject("roDateTime")
-    date.fromSeconds(epoch)
-    if localTime then date.toLocalTime()
+    if localTime
+        date = uiLocalDateTime(epoch)
+    else
+        date = CreateObject("roDateTime")
+        date.fromSeconds(epoch)
+    end if
     mode = "24"
     if localTime and m.global <> invalid
+        if m.global.clockFormat <> invalid then mode = m.global.clockFormat
+    end if
+    return formatClock(date.getHours(), date.getMinutes(), mode)
+end function
+
+' The time in a zone's rule, for the list of zones. "" is the Roku's own zone.
+function uiZoneTime(epoch as integer, rule as string) as string
+    date = CreateObject("roDateTime")
+    if rule = ""
+        date.fromSeconds(epoch)
+        date.toLocalTime()
+    else
+        date.fromSeconds(epoch + timeZoneOffset(rule, epoch) * 60)
+    end if
+    mode = "24"
+    if m.global <> invalid
         if m.global.clockFormat <> invalid then mode = m.global.clockFormat
     end if
     return formatClock(date.getHours(), date.getMinutes(), mode)

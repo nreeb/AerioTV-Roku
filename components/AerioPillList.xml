@@ -7,5 +7,6 @@
     <field id="focusedColor" type="color" value="0x0A1629FF" onChange="stylePillItems" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="AerioPillList.brs" />
 </component>

@@ -1976,9 +1976,7 @@ end function
 sub styleGuideTick(label as object, epoch as integer)
     kind = "classic"
     if m.settings.guideStyle = "broadcast"
-        date = CreateObject("roDateTime")
-        date.fromSeconds(epoch)
-        date.toLocalTime()
+        date = uiLocalDateTime(epoch)
         if date.getMinutes() = 0 then kind = "hour" else kind = "half"
     end if
     if not label.hasField("tickKind")

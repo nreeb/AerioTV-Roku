@@ -13,6 +13,7 @@
   <script type="text/brightscript" uri="pkg:/source/StartupBeaconModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/RokuAuthModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/TimeZoneRules.brs" />
   <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/PlaybackModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/RemoteMapModel.brs" />
